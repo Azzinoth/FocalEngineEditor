@@ -1,137 +1,6 @@
 #include "ShaderEditorWindow.h"
 #include "../FEEditor.h"
 
-ShaderDebugWindow::ShaderDebugWindow()
-{
-	Flags = ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_MenuBar;
-	Editor.SetShowWhitespaces(false);
-	Editor.SetReadOnly(true);
-	Size = ImVec2(800, 600);
-	CloseButton = new ImGuiButton("Close");
-	UpdateButton = new ImGuiButton("Update");
-	Editor.SetPalette(TextEditor::GetLightPalette());
-	Editor.SetColorizerEnable(false);
-}
-
-ShaderDebugWindow::~ShaderDebugWindow()
-{
-	delete CloseButton;
-	delete UpdateButton;
-
-	ShaderToWorkWith = nullptr;
-}
-
-void ShaderDebugWindow::Show(FEShader* Shader, std::string Caption)
-{
-	bUpdateNeeded = true;
-	ShaderToWorkWith = Shader;
-
-	SelectedDebugData = "";
-	OccurrenceList.clear();
-	Data = nullptr;
-	DataDump.clear();
-
-	if (Caption.empty())
-		Caption = "Text view";
-
-	strcpy_s(this->Caption, Caption.size() + 1, Caption.c_str());
-	FEImGuiWindow::Show();
-}
-
-void ShaderDebugWindow::Render()
-{
-	FEImGuiWindow::Render();
-
-	if (!IsVisible())
-		return;
-
-	if (bUpdateNeeded)
-	{
-		Data = ShaderToWorkWith->GetDebugData();
-		if (!Data->empty())
-		{
-			DataDump.clear();
-			OccurrenceList.clear();
-			bUpdateNeeded = false;
-			for (size_t i = 0; i < Data->size(); i++)
-			{
-				std::string DebugItemsCount = std::to_string(Data->operator[](i)[0]);
-				for (size_t j = 0; j < DebugItemsCount.size(); j++)
-				{
-					if (DebugItemsCount[j] == '.')
-					{
-						DebugItemsCount.erase(DebugItemsCount.begin() + j, DebugItemsCount.end());
-						break;
-					}
-				}
-
-				OccurrenceList.push_back("occurrence with " + DebugItemsCount + " debug items");
-				DataDump.push_back(Data->operator[](i));
-			}
-
-			SelectedDebugData = OccurrenceList[0];
-			std::string Text;
-			const std::vector<std::string> DebugVariables = ShaderToWorkWith->GetDebugVariables();
-			for (size_t i = 1; i < DataDump[0].size(); i++)
-			{
-				const float t = DataDump[0][i];
-				Text += DebugVariables[(i - 1) % DebugVariables.size()];
-				Text += " : ";
-				Text += std::to_string(t);
-				if (i < DataDump[0].size() - 1)
-					Text += "\n";
-			}
-			Editor.SetText(Text);
-		}
-	}
-
-	if (ImGui::BeginCombo("Shader occurrence", SelectedDebugData.c_str(), ImGuiWindowFlags_None))
-	{
-		for (size_t n = 0; n < OccurrenceList.size(); n++)
-		{
-			ImGui::PushID(static_cast<int>(n));
-			const bool bIsSelected = (SelectedDebugData == OccurrenceList[n]);
-			if (ImGui::Selectable(OccurrenceList[n].c_str(), bIsSelected))
-			{
-				SelectedDebugData = OccurrenceList[n];
-				std::string Text;
-				std::vector<std::string> DebugVariables = ShaderToWorkWith->GetDebugVariables();
-				for (size_t i = 1; i < DataDump[n].size(); i++)
-				{
-					const float t = DataDump[n][i];
-					Text += DebugVariables[(i - 1) % DebugVariables.size()];
-					Text += " : ";
-					Text += std::to_string(t);
-					if (i < DataDump[n].size() - 1)
-						Text += "\n";
-				}
-				Editor.SetText(Text);
-			}
-
-			if (bIsSelected)
-				ImGui::SetItemDefaultFocus();
-
-			ImGui::PopID();
-		}
-		ImGui::EndCombo();
-	}
-
-	CloseButton->Render();
-	if (CloseButton->IsClicked())
-	{
-		FEImGuiWindow::Close();
-	}
-
-	UpdateButton->Render();
-	if (UpdateButton->IsClicked())
-	{
-		bUpdateNeeded = true;
-	}
-
-	Editor.Render("TextEditor", ImVec2(FE_IMGUI_WINDOW_MANAGER.GetCurrentWindowImpl()->Size.x, 250));
-	FEImGuiWindow::OnRenderEnd();
-}
-
 static ImU32 WithAlpha(const ImU32 Color, const int Alpha)
 {
 	return (Color & ~IM_COL32_A_MASK) | (static_cast<ImU32>(Alpha) << IM_COL32_A_SHIFT);
@@ -265,6 +134,8 @@ void ShaderEditorWindow::Show(FEShader* Shader)
 	Problems.clear();
 	LastCompileResult = CompileResult::None;
 	LineToShow = -1;
+	SelectedDebugUse = 0;
+	bLiveDebugValues = true;
 	CurrentStage = -1;
 	for (int i = 0; i < StageCount; i++)
 	{
@@ -331,9 +202,9 @@ void ShaderEditorWindow::Compile()
 		RESOURCE_MANAGER.ReplaceShader(ShaderToEdit->GetID(), ReCompiledShader);
 		LastCompileResult = CompileResult::Compiled;
 
-		if (ShaderToEdit->IsDebugRequest())
-			ShaderDebugWindow::GetInstance().Show(ShaderToEdit, "Shader debug info");
-
+		// Values kept with Live off are from the shader before this compile.
+		SelectedDebugUse = 0;
+		bLiveDebugValues = true;
 		return;
 	}
 
@@ -536,8 +407,10 @@ void ShaderEditorWindow::RenderStageTabs()
 	ImGui::EndTabBar();
 }
 
+// Padding of the panels under the code.
+static const ImVec2 PanelPadding = ImVec2(10.0f, 8.0f);
+
 // Layout of the problems list: a dot, the place of the problem, its text.
-static const ImVec2 ProblemsPadding = ImVec2(10.0f, 8.0f);
 static const float ProblemsMaxHeight = 220.0f;
 static const float ProblemRowPadding = 2.0f;
 static const float ProblemPlaceOffset = 20.0f;
@@ -554,8 +427,8 @@ float ShaderEditorWindow::GetProblemTextOffset() const
 
 float ShaderEditorWindow::GetProblemsHeight(const float Width) const
 {
-	const float WrapWidth = std::max(100.0f, Width - ProblemsPadding.x * 2.0f - GetProblemTextOffset());
-	float Height = ProblemsPadding.y * 2.0f + ImGui::GetTextLineHeight();
+	const float WrapWidth = std::max(100.0f, Width - PanelPadding.x * 2.0f - GetProblemTextOffset());
+	float Height = PanelPadding.y * 2.0f + ImGui::GetTextLineHeight();
 	for (const ShaderProblem& Problem : Problems)
 		Height += ImGui::GetStyle().ItemSpacing.y + ImGui::CalcTextSize(Problem.Text.c_str(), nullptr, false, WrapWidth).y + ProblemRowPadding * 2.0f;
 
@@ -566,7 +439,7 @@ void ShaderEditorWindow::RenderProblems(const float Height)
 {
 	ImGui::PushStyleColor(ImGuiCol_ChildBg, FEEditorStyle::Panel);
 	ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 4.0f);
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ProblemsPadding);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, PanelPadding);
 	ImGui::BeginChild("##ShaderProblems", ImVec2(0.0f, Height), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_Borders);
 
 	ImGui::PushStyleColor(ImGuiCol_Text, FEEditorStyle::Danger);
@@ -593,6 +466,155 @@ void ShaderEditorWindow::RenderProblems(const float Height)
 		DrawList->AddCircleFilled(ImVec2(RowPosition.x + 7.0f, floorf(TextY + ImGui::GetFontSize() / 2.0f)), 4.0f, FEEditorStyle::Danger);
 		DrawList->AddText(ImVec2(RowPosition.x + ProblemPlaceOffset, TextY), FEEditorStyle::TextMuted, GetProblemPlace(Problem).c_str());
 		DrawList->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(RowPosition.x + TextOffset, TextY), FEEditorStyle::Text, Problem.Text.c_str(), nullptr, WrapWidth);
+	}
+
+	ImGui::EndChild();
+	ImGui::PopStyleVar(2);
+	ImGui::PopStyleColor();
+}
+
+// Values of the @DEBUG@ lines, read back from the shader in use. The engine gives them only in a debug build.
+static const float DebugValuesMaxTableHeight = 170.0f;
+
+const std::vector<std::vector<float>>& ShaderEditorWindow::GetDebugValues() const
+{
+	if (!bLiveDebugValues)
+		return FrozenDebugValues;
+
+	return *ShaderToEdit->GetDebugData();
+}
+
+// Each use of the shader in a frame has its own values, the first number of a use is their count.
+int ShaderEditorWindow::GetDebugValueCount(const int Use) const
+{
+	const std::vector<std::vector<float>>& Values = GetDebugValues();
+	if (Use < 0 || Use >= static_cast<int>(Values.size()) || Values[Use].empty())
+		return 0;
+
+	return static_cast<int>(Values[Use].size()) - 1;
+}
+
+std::string ShaderEditorWindow::GetDebugUseLabel(const int Use) const
+{
+	const int ValueCount = GetDebugValueCount(Use);
+	const std::string Label = "Use " + std::to_string(Use + 1) + " of " + std::to_string(GetDebugValues().size());
+	if (ValueCount == 0)
+		return Label + ", no values";
+
+	return Label + ", " + std::to_string(ValueCount) + " values";
+}
+
+// One row is one run of the shader code.
+int ShaderEditorWindow::GetDebugRowCount() const
+{
+	const int VariableCount = static_cast<int>(ShaderToEdit->GetDebugVariables().size());
+	if (VariableCount == 0)
+		return 0;
+
+	return GetDebugValueCount(SelectedDebugUse) / VariableCount;
+}
+
+float ShaderEditorWindow::GetDebugTableHeight() const
+{
+	const int RowCount = GetDebugRowCount();
+	if (RowCount == 0)
+		return ImGui::GetTextLineHeight();
+
+	const float RowHeight = ImGui::GetFontSize() + ImGui::GetStyle().CellPadding.y * 2.0f;
+	return std::min(DebugValuesMaxTableHeight, static_cast<float>(RowCount + 1) * RowHeight + 4.0f);
+}
+
+float ShaderEditorWindow::GetDebugValuesHeight() const
+{
+	return PanelPadding.y * 2.0f + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y + GetDebugTableHeight();
+}
+
+void ShaderEditorWindow::RenderDebugValues(const float Height)
+{
+	ImGui::PushStyleColor(ImGuiCol_ChildBg, FEEditorStyle::Panel);
+	ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 4.0f);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, PanelPadding);
+	ImGui::BeginChild("##ShaderDebugValues", ImVec2(0.0f, Height), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar);
+
+	ImGui::AlignTextToFramePadding();
+	ImGui::PushStyleColor(ImGuiCol_Text, FEEditorStyle::CodeMacro);
+	ImGui::TextUnformatted("Debug values");
+	ImGui::PopStyleColor();
+
+	const int UseCount = static_cast<int>(GetDebugValues().size());
+	ImGui::SameLine(0.0f, 16.0f);
+	ImGui::SetNextItemWidth(300.0f);
+	if (ImGui::BeginCombo("##DebugUse", UseCount == 0 ? "No values yet" : GetDebugUseLabel(SelectedDebugUse).c_str()))
+	{
+		for (int i = 0; i < UseCount; i++)
+		{
+			if (ImGui::Selectable(GetDebugUseLabel(i).c_str(), i == SelectedDebugUse))
+				SelectedDebugUse = i;
+		}
+
+		ImGui::EndCombo();
+	}
+
+	const std::vector<std::string> Variables = ShaderToEdit->GetDebugVariables();
+	const int ColumnCount = static_cast<int>(Variables.size());
+	const int RowCount = GetDebugRowCount();
+	if (RowCount != 0)
+	{
+		ImGui::SameLine(0.0f, 16.0f);
+		ImGui::PushStyleColor(ImGuiCol_Text, FEEditorStyle::TextMuted);
+		ImGui::Text("%d %s, %d %s", RowCount, RowCount == 1 ? "row" : "rows", ColumnCount, ColumnCount == 1 ? "variable" : "variables");
+		ImGui::PopStyleColor();
+	}
+
+	// With Live off the values stay as they were at that moment.
+	const float LiveWidth = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize("Live").x;
+	ImGui::SameLine(ImGui::GetWindowWidth() - PanelPadding.x - LiveWidth);
+	if (ImGui::Checkbox("Live", &bLiveDebugValues) && !bLiveDebugValues)
+		FrozenDebugValues = *ShaderToEdit->GetDebugData();
+
+	if (RowCount == 0)
+	{
+		ImGui::TextDisabled(UseCount == 0 ? "No values yet, the shader was not used since it was compiled." : "No values in this use of the shader.");
+	}
+	else
+	{
+		ImGui::PushStyleColor(ImGuiCol_TableHeaderBg, FEEditorStyle::Card);
+		ImGui::PushStyleColor(ImGuiCol_TableRowBg, FEEditorStyle::Background);
+		ImGui::PushStyleColor(ImGuiCol_TableRowBgAlt, FEEditorStyle::Panel);
+		ImGui::PushStyleColor(ImGuiCol_TableBorderLight, FEEditorStyle::CardBorder);
+		ImGui::PushStyleColor(ImGuiCol_TableBorderStrong, FEEditorStyle::CardBorder);
+		if (ImGui::BeginTable("##DebugValues", ColumnCount + 1, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_BordersOuter, ImVec2(0.0f, GetDebugTableHeight())))
+		{
+			ImGui::TableSetupScrollFreeze(0, 1);
+			ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 56.0f);
+			// The same variable can be in two macros, the number keeps the columns apart.
+			for (int i = 0; i < ColumnCount; i++)
+				ImGui::TableSetupColumn((Variables[i] + "##" + std::to_string(i)).c_str(), ImGuiTableColumnFlags_WidthStretch);
+			ImGui::TableHeadersRow();
+
+			// Only rows in view are drawn, a fragment stage can give many thousands of them.
+			const std::vector<float>& Values = GetDebugValues()[SelectedDebugUse];
+			ImGuiListClipper Clipper;
+			Clipper.Begin(RowCount);
+			while (Clipper.Step())
+			{
+				for (int Row = Clipper.DisplayStart; Row < Clipper.DisplayEnd; Row++)
+				{
+					ImGui::TableNextRow();
+					ImGui::TableNextColumn();
+					ImGui::TextDisabled("%d", Row + 1);
+					for (int Column = 0; Column < ColumnCount; Column++)
+					{
+						ImGui::TableNextColumn();
+						ImGui::Text("%.4f", Values[1 + Row * ColumnCount + Column]);
+					}
+				}
+			}
+
+			ImGui::EndTable();
+		}
+
+		ImGui::PopStyleColor(5);
 	}
 
 	ImGui::EndChild();
@@ -653,11 +675,25 @@ void ShaderEditorWindow::Render()
 	if (!Problems.empty())
 		ProblemsHeight = GetProblemsHeight(ImGui::GetContentRegionAvail().x);
 
+	float DebugValuesHeight = 0.0f;
+	if (ShaderToEdit->IsDebugRequest())
+	{
+		if (SelectedDebugUse >= static_cast<int>(GetDebugValues().size()))
+			SelectedDebugUse = 0;
+
+		DebugValuesHeight = GetDebugValuesHeight();
+	}
+
 	// The bottom row has the same space above it as the padding of the window leaves below it.
 	const float BottomRowGap = ImGui::GetStyle().WindowPadding.y;
 	float EditorHeight = ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeight() - BottomRowGap;
 	if (!Problems.empty())
 		EditorHeight -= ProblemsHeight + Spacing;
+
+	if (DebugValuesHeight != 0.0f)
+		EditorHeight -= DebugValuesHeight + Spacing;
+
+	EditorHeight = std::max(EditorHeight, 100.0f);
 
 	// The child window of the text editor always has a horizontal scrollbar, so the child is made here. Each stage has its own, to keep its own scroll position.
 	TextEditor& Editor = Stages[CurrentStage].Editor;
@@ -678,6 +714,9 @@ void ShaderEditorWindow::Render()
 
 	if (!Problems.empty())
 		RenderProblems(ProblemsHeight);
+
+	if (DebugValuesHeight != 0.0f)
+		RenderDebugValues(DebugValuesHeight);
 
 	ImGui::SetCursorPosY(ImGui::GetCursorPosY() + BottomRowGap - Spacing);
 	RenderStatusLine();

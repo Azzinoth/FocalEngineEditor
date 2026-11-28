@@ -3,26 +3,6 @@
 #include "EditPopups.h"
 #pragma warning (disable: 4724)
 
-class ShaderDebugWindow : public FEImGuiWindow
-{
-	SINGLETON_PRIVATE_PART(ShaderDebugWindow)
-
-	TextEditor Editor;
-	ImGuiButton* CloseButton = nullptr;
-	ImGuiButton* UpdateButton = nullptr;
-	FEShader* ShaderToWorkWith = nullptr;
-	bool bUpdateNeeded = true;
-	std::string SelectedDebugData;
-	std::vector<std::string> OccurrenceList;
-	std::vector<std::vector<float>>* Data = nullptr;
-	std::vector<std::vector<float>> DataDump;
-public:
-	SINGLETON_PUBLIC_PART(ShaderDebugWindow)
-
-	void Show(FEShader* Shader, std::string Caption);
-	void Render() override;
-};
-
 class ShaderEditorWindow : public FEImGuiWindow
 {
 	SINGLETON_PRIVATE_PART(ShaderEditorWindow)
@@ -71,6 +51,10 @@ class ShaderEditorWindow : public FEImGuiWindow
 	std::vector<ShaderProblem> Problems;
 	CompileResult LastCompileResult = CompileResult::None;
 
+	int SelectedDebugUse = 0;
+	bool bLiveDebugValues = true;
+	std::vector<std::vector<float>> FrozenDebugValues;
+
 	static const char* GetStageText(FEShader* Shader, int StageIndex);
 	FEShader* CreateShader(const std::string& Name, int OnlyEditedStage, bool bTestCompilation);
 
@@ -85,6 +69,15 @@ class ShaderEditorWindow : public FEImGuiWindow
 	float GetProblemTextOffset() const;
 	float GetProblemsHeight(float Width) const;
 	void RenderProblems(float Height);
+
+	const std::vector<std::vector<float>>& GetDebugValues() const;
+	int GetDebugValueCount(int Use) const;
+	std::string GetDebugUseLabel(int Use) const;
+	int GetDebugRowCount() const;
+	float GetDebugTableHeight() const;
+	float GetDebugValuesHeight() const;
+	void RenderDebugValues(float Height);
+
 	void RenderStatusLine();
 
 	void ReplaceShader(FEShader* OldShader, FEShader* NewShader);
