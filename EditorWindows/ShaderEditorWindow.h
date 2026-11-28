@@ -27,26 +27,65 @@ class ShaderEditorWindow : public FEImGuiWindow
 {
 	SINGLETON_PRIVATE_PART(ShaderEditorWindow)
 
+	// Order of the tabs.
+	enum ShaderStageIndex
+	{
+		VertexStage,
+		TessControlStage,
+		TessEvalStage,
+		GeometryStage,
+		FragmentStage,
+		ComputeStage,
+		StageCount
+	};
+
+	struct ShaderStage
+	{
+		std::string Name;
+		TextEditor Editor;
+		bool bUsed = false;
+	};
+
+	struct ShaderProblem
+	{
+		// -1 when the problem does not belong to one stage.
+		int StageIndex = -1;
+		// 0 when the line is not known.
+		int Line = 0;
+		std::string Text;
+	};
+
+	enum class CompileResult
+	{
+		None,
+		Compiled,
+		Failed
+	};
+
 	FEShader* ShaderToEdit = nullptr;
-	FEShader* DummyShader = nullptr;
-	TextEditor* CurrentEditor = nullptr;
-	TextEditor VertexShaderEditor;
-	TextEditor TessControlShaderEditor;
-	TextEditor TessEvalShaderEditor;
-	TextEditor GeometryShaderEditor;
-	TextEditor FragmentShaderEditor;
-	TextEditor ComputeShaderEditor;
+	ShaderStage Stages[StageCount];
+	int CurrentStage = VertexStage;
+	int StageToSelect = -1;
+	int LineToShow = -1;
 
-	bool bVertexShaderUsed = false;
-	bool bFragmentShaderUsed = false;
-	bool bTessControlShaderUsed = false;
-	bool bTessEvalShaderUsed = false;
-	bool bGeometryShaderUsed = false;
-	bool bComputeShaderUsed = false;
+	std::vector<ShaderProblem> Problems;
+	CompileResult LastCompileResult = CompileResult::None;
 
-	ImGuiButton* CompileButton = nullptr;
-	ImGuiButton* CloseButton = nullptr;
-	int ActiveTab = 0;
+	static const char* GetStageText(FEShader* Shader, int StageIndex);
+	FEShader* CreateShader(const std::string& Name, int OnlyEditedStage, bool bTestCompilation);
+
+	void Compile();
+	void AddProblems(const std::string& CompilerLog, int StageIndex);
+	int GetProblemCount(int StageIndex) const;
+	std::string GetProblemPlace(const ShaderProblem& Problem) const;
+	void GoToProblem(const ShaderProblem& Problem);
+
+	void RenderMenuBar();
+	void RenderStageTabs();
+	float GetProblemTextOffset() const;
+	float GetProblemsHeight(float Width) const;
+	void RenderProblems(float Height);
+	void RenderStatusLine();
 
 	void ReplaceShader(FEShader* OldShader, FEShader* NewShader);
 public:

@@ -62,6 +62,14 @@ namespace FEEditorStyle
 	constexpr ImU32 ComponentVirtualUI = IM_COL32(0x62, 0xB8, 0xF0, 255);
 	constexpr ImU32 ComponentVolume = IM_COL32(0xC4, 0xBC, 0xF0, 255);
 
+	// Code in the shader editor.
+	constexpr ImU32 CodeKeyword = IM_COL32(0x5A, 0xB4, 0xF0, 255);
+	constexpr ImU32 CodeNumber = IM_COL32(0xB5, 0xD9, 0x8A, 255);
+	constexpr ImU32 CodeString = IM_COL32(0xE0, 0x8A, 0x4A, 255);
+	constexpr ImU32 CodeComment = IM_COL32(0x6F, 0x8F, 0x6F, 255);
+	constexpr ImU32 CodeFunction = IM_COL32(0x4A, 0xD0, 0xA8, 255);
+	constexpr ImU32 CodeMacro = IM_COL32(0xB0, 0x8C, 0xE8, 255);
+
 	// Drawn over content that is covered by a window or a popup.
 	constexpr ImU32 Dim = IM_COL32(0x0E, 0x0F, 0x12, 200);
 

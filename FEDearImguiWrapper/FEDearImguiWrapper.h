@@ -238,56 +238,6 @@ static ImVec4 SelectedStyle = FEEditorStyle::ToVec4(FEEditorStyle::Accent);
 void SetSelectedStyle(ImGuiImageButton* Button);
 void SetDefaultStyle(ImGuiImageButton* Button);
 
-class JustTextWindow : public FEImGuiWindow
-{
-	TextEditor Editor;
-	ImGuiButton* OkButton = nullptr;
-public:
-	JustTextWindow()
-	{
-		Flags = ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_MenuBar;
-		Editor.SetShowWhitespaces(false);
-		Editor.SetReadOnly(true);
-		Size = ImVec2(800, 600);
-		OkButton = new ImGuiButton("OK");
-		Editor.SetPalette(TextEditor::GetLightPalette());
-	}
-
-	~JustTextWindow()
-	{
-		delete OkButton;
-	}
-
-	void Show(const std::string Text, std::string Caption)
-	{
-		Editor.SetText(Text);
-
-		if (Caption.empty())
-			Caption = "Text view";
-
-		strcpy_s(this->Caption, Caption.size() + 1, Caption.c_str());
-		FEImGuiWindow::Show();
-	}
-
-	void Render() override
-	{
-		FEImGuiWindow::Render();
-
-		if (!IsVisible())
-			return;
-
-		OkButton->Render();
-		if (OkButton->IsClicked())
-		{
-			FEImGuiWindow::Close();
-		}
-
-		Editor.Render("TextEditor");
-		FEImGuiWindow::OnRenderEnd();
-	}
-};
-inline JustTextWindow JustTextWindowObject;
-
 class MessagePopUp : public ImGuiModalPopup
 {
 	SINGLETON_PRIVATE_PART(MessagePopUp)

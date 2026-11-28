@@ -981,7 +981,6 @@ void FEEditor::RenderAllSubWindows()
 	DeleteDirectoryPopup::GetInstance().Render();
 
 	ResizeTexturePopup::GetInstance().Render();
-	JustTextWindowObject.Render();
 
 	MessagePopUp::GetInstance().Render();
 	
