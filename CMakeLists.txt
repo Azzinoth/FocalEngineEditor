@@ -224,7 +224,6 @@ file(GLOB EditorWindows_SRC
 	"EditorWindows/VolumeTransferFunctionWidget.h"
 	"EditorWindows/ContentBrowserWindow.cpp"
 	"EditorWindows/ContentBrowserWindow.h"
-	"EditorWindows/LogWindow.cpp"
 	"EditorWindows/PluginsWindow.cpp"
 	"EditorWindows/PluginsWindow.h"
 )

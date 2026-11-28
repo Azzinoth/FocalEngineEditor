@@ -565,9 +565,9 @@ void FEEditor::Render()
 					bEditorCamerasWindowVisible = !bEditorCamerasWindowVisible;
 				}
 
-				if (ImGui::MenuItem("Log", nullptr, bLogWindowVisible))
+				if (ImGui::MenuItem("Log", nullptr, LOG_WINDOW.IsVisible()))
 				{
-					bLogWindowVisible = !bLogWindowVisible;
+					LOG_WINDOW.SetVisible(!LOG_WINDOW.IsVisible());
 				}
 
 				if (ImGui::MenuItem("Plugins", nullptr, PLUGINS_WINDOW.bVisible))
@@ -657,7 +657,7 @@ void FEEditor::Render()
 		CONTENT_BROWSER_WINDOW.Render();
 		INSPECTOR_WINDOW.Render();
 		DisplayEditorCamerasWindow();
-		DisplayLogWindow();
+		LOG_WINDOW.Render();
 		PLUGINS_WINDOW.Render();
 		EDITOR_PLUGIN_MANAGER.RenderWindows();
 		if (!GizmosSettingsWindowObject.IsVisible())
@@ -1074,6 +1074,27 @@ void FEEditor::SetImGuiStyle()
 	Colors[ImGuiCol_NavCursor] = ToVec4(Accent);
 	Colors[ImGuiCol_NavWindowingHighlight] = ImVec4(0.70f, 0.70f, 0.70f, 0.70f);
 	Colors[ImGuiCol_ModalWindowDimBg] = ToVec4(Dim);
+
+	// Log window is a part of FEBasicApplication, here it gets colors of the editor and no close button, as other docked windows.
+	FELogWindowColors LogColors;
+	LogColors.Text = Text;
+	LogColors.TextMuted = TextMuted;
+	LogColors.TextDisabled = TextDisabled;
+	LogColors.Button = Button;
+	LogColors.ButtonHovered = ButtonHovered;
+	LogColors.Border = ButtonBorder;
+	LogColors.ChannelListBackground = Background;
+	LogColors.SelectedChannel = SelectedItem;
+	LogColors.HoveredChannel = CardHovered;
+	LogColors.TableHeader = Card;
+	LogColors.TableBorder = CardBorder;
+	LogColors.TableAlternateRow = IM_COL32(255, 255, 255, 5);
+	LogColors.Info = TextMuted;
+	LogColors.Debug = Accent;
+	LogColors.Warning = Warning;
+	LogColors.Error = Danger;
+	LOG_WINDOW.SetColors(LogColors);
+	LOG_WINDOW.SetCloseButtonShown(false);
 }
 
 void FEEditor::SetUpImGui()

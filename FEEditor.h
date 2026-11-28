@@ -90,10 +90,6 @@ private:
     void DisplayEditorCamerasWindow() const;
     void RenderEditorCameraSettings(FEEntity* CameraEntity, float Height) const;
 
-    // Log window
-    bool bLogWindowVisible = true;
-    void DisplayLogWindow() const;
-
     bool bDebugWindowVisible = false;
     bool bTemporaryDebugWindowVisible = false;
 
