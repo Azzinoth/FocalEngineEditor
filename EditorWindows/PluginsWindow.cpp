@@ -886,6 +886,28 @@ void FEEditorPluginsWindow::RenderBrowserEntry(const FEPluginBrowserEntry& Entry
 	{
 		RightPartX = HeaderRight - Style.FramePadding.x - ImGui::GetFontSize() * 9.0f;
 		RenderInstallProgress(*InstallTask, ImVec2(RightPartX, HeaderPosition.y + Style.FramePadding.y * 0.5f), ImVec2(HeaderRight - Style.FramePadding.x, HeaderPosition.y + FrameHeight - Style.FramePadding.y * 0.5f));
+
+		// Download of the archive can be paused, other plugins of the install are installed only after all archives are downloaded.
+		if (InstallTask->State == FEPluginInstallState::Downloading)
+		{
+			const FEDownload* Download = DOWNLOAD_MANAGER.GetDownload(InstallTask->DownloadID);
+			const bool bPaused = Download != nullptr && Download->State == FEDownloadState::Paused;
+			const char* PauseButtonText = bPaused ? "Resume" : "Pause";
+			RightPartX -= Style.ItemSpacing.x + ImGui::CalcTextSize(PauseButtonText).x + Style.FramePadding.x * 2.0f;
+			ImGui::SameLine();
+			ImGui::SetCursorScreenPos(ImVec2(RightPartX, HeaderPosition.y));
+			if (ImGui::SmallButton(PauseButtonText))
+			{
+				if (bPaused)
+				{
+					DOWNLOAD_MANAGER.Resume(InstallTask->DownloadID);
+				}
+				else
+				{
+					DOWNLOAD_MANAGER.Pause(InstallTask->DownloadID);
+				}
+			}
+		}
 	}
 	else if (Status.bCanBeInstalled || Status.bCanBeUpdated)
 	{
@@ -1161,6 +1183,7 @@ bool FEEditorPluginsWindow::IsInstalledThisSession(const std::string& PluginName
 void FEEditorPluginsWindow::RenderInstallProgress(const FEPluginInstallTask& Task, const ImVec2& Min, const ImVec2& Max)
 {
 	float Fraction = 0.0f;
+	bool bPaused = false;
 	std::string Text;
 	switch (Task.State)
 	{
@@ -1169,6 +1192,7 @@ void FEEditorPluginsWindow::RenderInstallProgress(const FEPluginInstallTask& Tas
 			const FEDownload* Download = DOWNLOAD_MANAGER.GetDownload(Task.DownloadID);
 			const uint64_t DownloadedBytes = Download != nullptr ? Download->DownloadedBytes : 0;
 			const uint64_t TotalBytes = Download != nullptr ? Download->TotalBytes : 0;
+			bPaused = Download != nullptr && Download->State == FEDownloadState::Paused;
 			if (TotalBytes > 0)
 			{
 				Fraction = ImClamp(static_cast<float>(static_cast<double>(DownloadedBytes) / static_cast<double>(TotalBytes)), 0.0f, 1.0f);
@@ -1178,6 +1202,10 @@ void FEEditorPluginsWindow::RenderInstallProgress(const FEPluginInstallTask& Tas
 			{
 				Text = FormatFileSize(DownloadedBytes);
 			}
+
+			if (bPaused)
+				Text = "Paused " + Text;
+
 			break;
 		}
 
@@ -1201,7 +1229,7 @@ void FEEditorPluginsWindow::RenderInstallProgress(const FEPluginInstallTask& Tas
 	const float Rounding = ImGui::GetStyle().FrameRounding;
 	DrawList->AddRectFilled(Min, Max, ImGui::GetColorU32(ImGuiCol_FrameBg), Rounding);
 	if (Fraction > 0.0f)
-		DrawList->AddRectFilled(Min, ImVec2(Min.x + (Max.x - Min.x) * Fraction, Max.y), ImGui::GetColorU32(ImGuiCol_PlotHistogram), Rounding);
+		DrawList->AddRectFilled(Min, ImVec2(Min.x + (Max.x - Min.x) * Fraction, Max.y), ImGui::GetColorU32(ImGuiCol_PlotHistogram, bPaused ? 0.4f : 1.0f), Rounding);
 
 	const ImVec2 TextSize = ImGui::CalcTextSize(Text.c_str());
 	DrawList->AddText(ImVec2((Min.x + Max.x - TextSize.x) * 0.5f, (Min.y + Max.y - TextSize.y) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), Text.c_str());
