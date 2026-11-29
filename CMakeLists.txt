@@ -160,6 +160,8 @@ file(GLOB ProjectManagement_SRC
 	"SubSystems/ProjectManagement/FEProjectManager.h"
 	"SubSystems/ProjectManagement/FEProjectInfo.cpp"
 	"SubSystems/ProjectManagement/FEProjectInfo.h"
+	"SubSystems/ProjectManagement/FEProjectExampleBrowser.cpp"
+	"SubSystems/ProjectManagement/FEProjectExampleBrowser.h"
 	"SubSystems/ProjectManagement/FEProject.cpp"
 	"SubSystems/ProjectManagement/FEProject.h"
 )

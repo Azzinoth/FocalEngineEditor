@@ -15,7 +15,7 @@ FEPluginBrowser::~FEPluginBrowser()
 {
 }
 
-static bool ParseJson(const std::string& Text, Json::Value& OutRoot)
+bool FEPluginBrowser::ParseJson(const std::string& Text, Json::Value& OutRoot)
 {
 	Json::CharReaderBuilder Builder;
 	std::unique_ptr<Json::CharReader> Reader(Builder.newCharReader());
@@ -23,7 +23,7 @@ static bool ParseJson(const std::string& Text, Json::Value& OutRoot)
 	return Reader->parse(Text.data(), Text.data() + Text.size(), &OutRoot, &Errors);
 }
 
-static std::string GetJsonString(const Json::Value& Object, const char* Key)
+std::string FEPluginBrowser::GetJsonString(const Json::Value& Object, const char* Key)
 {
 	if (!Object.isObject() || !Object[Key].isString())
 		return "";
@@ -79,7 +79,7 @@ bool FEPluginBrowser::IsAvailable()
 	return GetCurlPlugin() != nullptr;
 }
 
-void FEPluginBrowser::SendGetRequest(const std::string& URL, const bool bGitHubAPI, RequestCallback OnFinished)
+void FEPluginBrowser::SendGetRequest(const std::string& URL, const bool bGitHubAPI, RequestCallback OnFinished, const std::string& DownloadFilePath)
 {
 	CurlPluginInterface* CurlPlugin = GetCurlPlugin();
 	if (CurlPlugin == nullptr)
@@ -93,6 +93,7 @@ void FEPluginBrowser::SendGetRequest(const std::string& URL, const bool bGitHubA
 	NewRequest.URL = URL;
 	NewRequest.UserAgent = "FocalEngineEditor";
 	NewRequest.TimeoutInSeconds = 30.0;
+	NewRequest.DownloadFilePath = DownloadFilePath;
 	if (bGitHubAPI)
 	{
 		NewRequest.Headers.push_back({ "Accept", "application/vnd.github+json" });

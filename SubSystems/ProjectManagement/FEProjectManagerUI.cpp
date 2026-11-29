@@ -1,4 +1,5 @@
 #include "FEProjectManager.h"
+#include "FEProjectExampleBrowser.h"
 #include "../../FEEditor.h"
 #include "../../EditorWindows/PluginsWindow.h"
 #include <shellapi.h>
@@ -462,9 +463,40 @@ void FEProjectManager::DisplayTopBar(const ImVec2 Origin, const float Width)
 	DrawList->AddRectFilled(Origin, ImVec2(Origin.x + Width, Origin.y + TopBarHeight), FEEditorStyle::Panel);
 	DrawList->AddLine(ImVec2(Origin.x, Origin.y + TopBarHeight - 0.5f), ImVec2(Origin.x + Width, Origin.y + TopBarHeight - 0.5f), FEEditorStyle::CardBorder);
 
-	DrawListText(GetListBoldFont(), 20.0f, ImVec2(Origin.x + Padding, Origin.y + 21.0f), FEEditorStyle::Text, "Projects");
-	const std::string CountText = List.size() == 1 ? "1 project" : std::to_string(List.size()) + " projects";
-	DrawListText(GetListFont(), 13.0f, ImVec2(Origin.x + Padding + GetTextWidth(GetListBoldFont(), 20.0f, "Projects") + 16.0f, Origin.y + 27.0f), FEEditorStyle::TextMuted, CountText);
+	// Two tabs are in the place of a title, the opened one has a line under it.
+	float TabX = Origin.x + Padding;
+	const char* TabNames[] = { "My projects", "Get examples" };
+	for (int i = 0; i < 2; i++)
+	{
+		const bool bOpened = bExamplesTab == (i == 1);
+		const float TabWidth = GetTextWidth(GetListBoldFont(), 20.0f, TabNames[i]);
+		ImGui::SetCursorScreenPos(ImVec2(TabX, Origin.y));
+		if (ImGui::InvisibleButton(TabNames[i], ImVec2(TabWidth, TopBarHeight)) && !bOpened)
+			DeferredAction = [this, i]() { bExamplesTab = i == 1; };
+
+		DrawListText(GetListBoldFont(), 20.0f, ImVec2(TabX, Origin.y + 21.0f), bOpened || ImGui::IsItemHovered() ? FEEditorStyle::Text : FEEditorStyle::TextMuted, TabNames[i]);
+		if (bOpened)
+			DrawList->AddRectFilled(ImVec2(TabX, Origin.y + TopBarHeight - 3.0f), ImVec2(TabX + TabWidth, Origin.y + TopBarHeight), FEEditorStyle::Accent);
+
+		TabX += TabWidth + 28.0f;
+	}
+
+	std::string CountText = List.size() == 1 ? "1 project" : std::to_string(List.size()) + " projects";
+	if (bExamplesTab)
+	{
+		const size_t ExampleCount = PROJECT_EXAMPLE_BROWSER.GetExamples().size();
+		CountText = ExampleCount == 1 ? "1 example" : std::to_string(ExampleCount) + " examples";
+		if (PROJECT_EXAMPLE_BROWSER.IsLoading())
+		{
+			CountText = "Loading...";
+		}
+		else if (PROJECT_EXAMPLE_BROWSER.HasFailed() && ExampleCount != 0)
+		{
+			CountText += ", the last refresh failed";
+		}
+	}
+
+	DrawListText(GetListFont(), 13.0f, ImVec2(TabX - 12.0f, Origin.y + 27.0f), FEEditorStyle::TextMuted, CountText);
 
 	const float ControlY = Origin.y + 14.0f;
 	float X = Origin.x + Width - Padding;
@@ -485,23 +517,42 @@ void FEProjectManager::DisplayTopBar(const ImVec2 Origin, const float Width)
 	if (bListView != bWasListView)
 		SaveProjectList();
 
-	const float SortingWidth = bWasListView ? 150.0f : 170.0f;
-	X -= 16.0f + SortingWidth;
-	ImGui::SetCursorScreenPos(ImVec2(X, ControlY));
-	PushInputStyle(FEEditorStyle::Card);
-	ImGui::SetNextItemWidth(SortingWidth);
-	if (ImGui::Combo("##Sorting", &Sorting, "Last opened\0Name\0Date added\0"))
-		SaveProjectList();
-	PopInputStyle();
-	X -= 8.0f + GetTextWidth(GetListFont(), 13.0f, "Sort by");
-	DrawListText(GetListFont(), 13.0f, ImVec2(X, Origin.y + 26.0f), FEEditorStyle::TextMuted, "Sort by");
+	// Examples are sorted by name, in place of sorting they have a button that asks GitHub again.
+	if (bExamplesTab)
+	{
+		const float RefreshWidth = GetListButtonWidth("Refresh", 16.0f);
+		X -= 16.0f + RefreshWidth;
+		ImGui::SetCursorScreenPos(ImVec2(X, ControlY));
+		if (ListButton("Refresh", ImVec2(RefreshWidth, 36.0f), ListButtonKind::Normal, !PROJECT_EXAMPLE_BROWSER.IsLoading()))
+			PROJECT_EXAMPLE_BROWSER.Refresh();
+	}
+	else
+	{
+		const float SortingWidth = bWasListView ? 150.0f : 170.0f;
+		X -= 16.0f + SortingWidth;
+		ImGui::SetCursorScreenPos(ImVec2(X, ControlY));
+		PushInputStyle(FEEditorStyle::Card);
+		ImGui::SetNextItemWidth(SortingWidth);
+		if (ImGui::Combo("##Sorting", &Sorting, "Last opened\0Name\0Date added\0"))
+			SaveProjectList();
+		PopInputStyle();
+		X -= 8.0f + GetTextWidth(GetListFont(), 13.0f, "Sort by");
+		DrawListText(GetListFont(), 13.0f, ImVec2(X, Origin.y + 26.0f), FEEditorStyle::TextMuted, "Sort by");
+	}
 
 	const float FilterWidth = bWasListView ? 220.0f : 260.0f;
 	X -= 16.0f + FilterWidth;
 	ImGui::SetCursorScreenPos(ImVec2(X, ControlY));
 	PushInputStyle(FEEditorStyle::Card);
 	ImGui::SetNextItemWidth(FilterWidth);
-	ImGui::InputTextWithHint("##Filter", "Project name", Filter, IM_ARRAYSIZE(Filter));
+	if (bExamplesTab)
+	{
+		ImGui::InputTextWithHint("##ExampleFilter", "Example name", ExampleFilter, IM_ARRAYSIZE(ExampleFilter));
+	}
+	else
+	{
+		ImGui::InputTextWithHint("##Filter", "Project name", Filter, IM_ARRAYSIZE(Filter));
+	}
 	PopInputStyle();
 	X -= 8.0f + GetTextWidth(GetListFont(), 13.0f, "Filter");
 	DrawListText(GetListFont(), 13.0f, ImVec2(X, Origin.y + 26.0f), FEEditorStyle::TextMuted, "Filter");
@@ -728,6 +779,317 @@ void FEProjectManager::DisplayDetailsPanel(const ImVec2 Origin, const float Heig
 		ShowPopup("Delete Project", Project);
 }
 
+static std::string GetSizeText(const uint64_t Bytes)
+{
+	char Text[32];
+	if (Bytes >= 1024ull * 1024ull * 1024ull)
+	{
+		snprintf(Text, sizeof(Text), "%.1f GB", static_cast<double>(Bytes) / (1024.0 * 1024.0 * 1024.0));
+	}
+	else
+	{
+		snprintf(Text, sizeof(Text), "%.0f MB", std::max(1.0, static_cast<double>(Bytes) / (1024.0 * 1024.0)));
+	}
+
+	return Text;
+}
+
+static std::string GetExampleVersion(const FEProjectExample& Example)
+{
+	if (!Example.ReleaseTag.empty() && (Example.ReleaseTag[0] == 'v' || Example.ReleaseTag[0] == 'V'))
+		return Example.ReleaseTag.substr(1);
+
+	return Example.ReleaseTag;
+}
+
+// Size and version of an example in one line.
+static std::string GetExampleFacts(const FEProjectExample& Example)
+{
+	std::string Result = Example.DownloadSize != 0 ? GetSizeText(Example.DownloadSize) + "  \xC2\xB7  " : "";
+	return Result + "version " + GetExampleVersion(Example);
+}
+
+static std::string GetExamplePlugins(const FEProjectExample& Example)
+{
+	std::string Result;
+	for (const std::string& PluginName : Example.PluginNames)
+		Result += (Result.empty() ? "" : ", ") + PluginName;
+
+	return Result;
+}
+
+static void DrawExampleThumbnail(const FEProjectExample& Example, const ImVec2 Min, const ImVec2 Max, const float Rounding)
+{
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	if (Example.Thumbnail == nullptr)
+	{
+		DrawList->AddRectFilled(Min, Max, FEEditorStyle::CardHovered, Rounding);
+		return;
+	}
+
+	DrawList->AddImageRounded(static_cast<ImTextureID>(Example.Thumbnail->GetTextureID()), Min, Max, ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f), IM_COL32_WHITE, Rounding);
+}
+
+// Address comes from the network, so only pages of GitHub are opened.
+static void OpenExampleOnGitHub(const FEProjectExample& Example)
+{
+	const std::string& URL = Example.ReleaseURL.empty() ? Example.RepositoryURL : Example.ReleaseURL;
+	if (URL.rfind("https://github.com/", 0) != 0)
+		return;
+
+	const HINSTANCE Result = ShellExecuteA(nullptr, "open", URL.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+	if (reinterpret_cast<INT_PTR>(Result) <= 32)
+		LOG.Add("FEProjectManager: Failed to open \"" + URL + "\"", "FE_EDITOR", FE_LOG_WARNING);
+}
+
+std::vector<const FEProjectExample*> FEProjectManager::GetVisibleExamples()
+{
+	std::vector<const FEProjectExample*> Result;
+	const std::string LowerFilter = ToLowerCase(ExampleFilter);
+	for (const FEProjectExample& Example : PROJECT_EXAMPLE_BROWSER.GetExamples())
+	{
+		if (LowerFilter.empty() || ToLowerCase(Example.Name).find(LowerFilter) != std::string::npos)
+			Result.push_back(&Example);
+	}
+
+	return Result;
+}
+
+void FEProjectManager::DisplayExamples(const ImVec2 Origin, const float Width, const float Height)
+{
+	// Network is not used until this tab is opened.
+	if (!PROJECT_EXAMPLE_BROWSER.WasRefreshed())
+		PROJECT_EXAMPLE_BROWSER.Refresh();
+
+	PROJECT_EXAMPLE_BROWSER.RequestThumbnails();
+
+	const std::vector<const FEProjectExample*> Examples = GetVisibleExamples();
+	if (bListView)
+	{
+		const FEProjectExample* SelectedExample = nullptr;
+		for (const FEProjectExample* Example : Examples)
+		{
+			if (Example->RepositoryName == SelectedExampleName)
+				SelectedExample = Example;
+		}
+
+		if (SelectedExample == nullptr && !Examples.empty())
+			SelectedExample = Examples[0];
+
+		SelectedExampleName = SelectedExample != nullptr ? SelectedExample->RepositoryName : "";
+		DisplayExampleListView(Examples, Origin, Width, Height);
+		DisplayExampleDetailsPanel(SelectedExample, ImVec2(Origin.x + Width, Origin.y), Height);
+	}
+	else
+	{
+		DisplayExampleGridView(Examples, Origin, Width, Height);
+	}
+
+	if (!Examples.empty())
+		return;
+
+	std::string Text = "No example matches the filter.";
+	if (!PROJECT_EXAMPLE_BROWSER.IsAvailable())
+	{
+		Text = "Examples are downloaded with CurlPlugin, and it is not installed.";
+	}
+	else if (PROJECT_EXAMPLE_BROWSER.IsLoading())
+	{
+		Text = "Loading the list of examples...";
+	}
+	else if (PROJECT_EXAMPLE_BROWSER.GetExamples().empty())
+	{
+		Text = PROJECT_EXAMPLE_BROWSER.HasFailed() ? "The list of examples could not be loaded: " + PROJECT_EXAMPLE_BROWSER.GetErrorMessage() + "." : "No examples were found.";
+	}
+
+	DrawListText(GetListFont(), 14.0f, ImVec2(Origin.x + (bListView ? 24.0f : 32.0f), Origin.y + TopBarHeight + 24.0f), FEEditorStyle::TextMuted, Text);
+}
+
+void FEProjectManager::DisplayExampleGridView(const std::vector<const FEProjectExample*>& Examples, const ImVec2 Origin, const float Width, const float Height)
+{
+	ImGui::SetCursorScreenPos(ImVec2(Origin.x, Origin.y + TopBarHeight));
+	ImGui::BeginChild("##ExampleGrid", ImVec2(Width, Height - TopBarHeight - BottomBarHeight), ImGuiChildFlags_None, IsCoveredByWindow() ? ImGuiWindowFlags_NoInputs : ImGuiWindowFlags_None);
+
+	const float Padding = 32.0f;
+	const float Gap = 24.0f;
+	const float MinCardWidth = 340.0f;
+	const float Available = Width - Padding * 2.0f;
+	const int Columns = std::max(1, static_cast<int>((Available + Gap) / (MinCardWidth + Gap)));
+	const float CardWidth = floorf((Available - Gap * static_cast<float>(Columns - 1)) / static_cast<float>(Columns));
+	const float ThumbnailHeight = floorf((CardWidth - 16.0f) * 9.0f / 16.0f);
+	const float ButtonHeight = 32.0f;
+	const float CardHeight = ThumbnailHeight + 118.0f + ButtonHeight;
+
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	for (size_t i = 0; i < Examples.size(); i++)
+	{
+		const FEProjectExample& Example = *Examples[i];
+		const int Column = static_cast<int>(i) % Columns;
+		const int Row = static_cast<int>(i) / Columns;
+
+		ImGui::PushID(&Example);
+		ImGui::SetCursorPos(ImVec2(Padding + static_cast<float>(Column) * (CardWidth + Gap), 24.0f + static_cast<float>(Row) * (CardHeight + Gap)));
+		const ImVec2 Min = ImGui::GetCursorScreenPos();
+		const ImVec2 Max = ImVec2(Min.x + CardWidth, Min.y + CardHeight);
+		DrawList->AddRectFilled(Min, Max, FEEditorStyle::Card, 6.0f);
+		DrawList->AddRect(Min, Max, FEEditorStyle::CardBorder, 6.0f);
+
+		const ImVec2 ThumbnailMin = ImVec2(Min.x + 8.0f, Min.y + 8.0f);
+		const ImVec2 ThumbnailMax = ImVec2(Max.x - 8.0f, Min.y + 8.0f + ThumbnailHeight);
+		DrawExampleThumbnail(Example, ThumbnailMin, ThumbnailMax, 3.0f);
+
+		const float TextWidth = CardWidth - 16.0f;
+		float TextY = ThumbnailMax.y + 10.0f;
+		DrawListText(GetListBoldFont(), 15.0f, ImVec2(ThumbnailMin.x, TextY), FEEditorStyle::Text, CutWithEllipsis(GetListBoldFont(), 15.0f, Example.Name, TextWidth));
+		TextY += 22.0f;
+
+		// Two lines of the description, or of what is wrong with the example.
+		const float DescriptionHeight = 30.0f;
+		const float TwoLinesHeight = floorf(GetListFont()->CalcTextSizeA(12.0f, FLT_MAX, 0.0f, "A").y * 2.0f);
+		DrawList->PushClipRect(ImVec2(ThumbnailMin.x, TextY), ImVec2(ThumbnailMin.x + TextWidth, TextY + TwoLinesHeight), true);
+		DrawListText(GetListFont(), 12.0f, ImVec2(ThumbnailMin.x, TextY), Example.Problem.empty() ? FEEditorStyle::TextMuted : FEEditorStyle::Warning, Example.Problem.empty() ? Example.Description : Example.Problem, TextWidth);
+		DrawList->PopClipRect();
+		TextY += DescriptionHeight + 8.0f;
+
+		const std::string Facts = GetExampleFacts(Example);
+		DrawListText(GetListFont(), 12.0f, ImVec2(ThumbnailMin.x, TextY), FEEditorStyle::TextMuted, Facts);
+		if (!Example.PluginNames.empty())
+		{
+			const float FactsWidth = GetTextWidth(GetListFont(), 12.0f, Facts);
+			DrawListText(GetListFont(), 12.0f, ImVec2(ThumbnailMin.x + FactsWidth, TextY), FEEditorStyle::Warning, CutWithEllipsis(GetListFont(), 12.0f, "  \xC2\xB7  needs " + GetExamplePlugins(Example), TextWidth - FactsWidth));
+		}
+
+		ImGui::SetCursorScreenPos(ImVec2(ThumbnailMin.x, Max.y - 8.0f - ButtonHeight));
+		if (ListButton("Open on GitHub", ImVec2(TextWidth, ButtonHeight)))
+			OpenExampleOnGitHub(Example);
+
+		ImGui::PopID();
+	}
+
+	const int Rows = (static_cast<int>(Examples.size()) + Columns - 1) / Columns;
+	ImGui::SetCursorPos(ImVec2(0.0f, 24.0f + static_cast<float>(Rows) * (CardHeight + Gap) - 1.0f));
+	ImGui::Dummy(ImVec2(1.0f, 1.0f));
+	DimCurrentWindowIfCovered();
+	ImGui::EndChild();
+}
+
+void FEProjectManager::DisplayExampleListView(const std::vector<const FEProjectExample*>& Examples, const ImVec2 Origin, const float Width, const float Height)
+{
+	ImGui::SetCursorScreenPos(ImVec2(Origin.x, Origin.y + TopBarHeight));
+	ImGui::BeginChild("##ExampleRows", ImVec2(Width, Height - TopBarHeight - BottomBarHeight), ImGuiChildFlags_None, IsCoveredByWindow() ? ImGuiWindowFlags_NoInputs : ImGuiWindowFlags_None);
+
+	const float Padding = 24.0f;
+	const float RowWidth = Width - Padding * 2.0f;
+	const float RowHeight = 76.0f;
+	const float Gap = 8.0f;
+
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	for (size_t i = 0; i < Examples.size(); i++)
+	{
+		const FEProjectExample& Example = *Examples[i];
+
+		ImGui::PushID(&Example);
+		ImGui::SetCursorPos(ImVec2(Padding, 16.0f + static_cast<float>(i) * (RowHeight + Gap)));
+		const ImVec2 Min = ImGui::GetCursorScreenPos();
+		const ImVec2 Max = ImVec2(Min.x + RowWidth, Min.y + RowHeight);
+		if (ImGui::InvisibleButton("##Row", ImVec2(RowWidth, RowHeight)))
+			SelectedExampleName = Example.RepositoryName;
+
+		const bool bSelected = SelectedExampleName == Example.RepositoryName;
+		if (bSelected)
+		{
+			DrawList->AddRectFilled(Min, Max, FEEditorStyle::SelectedRow, 4.0f);
+			DrawList->AddRectFilled(Min, ImVec2(Min.x + 3.0f, Max.y), FEEditorStyle::Accent, 2.0f);
+		}
+		else if (ImGui::IsItemHovered())
+		{
+			DrawList->AddRectFilled(Min, Max, FEEditorStyle::Card, 4.0f);
+		}
+
+		const float ThumbnailHeight = RowHeight - 20.0f;
+		const float ThumbnailWidth = floorf(ThumbnailHeight * 16.0f / 9.0f);
+		DrawExampleThumbnail(Example, ImVec2(Min.x + 12.0f, Min.y + 10.0f), ImVec2(Min.x + 12.0f + ThumbnailWidth, Max.y - 10.0f), 3.0f);
+
+		const float TextX = Min.x + 12.0f + ThumbnailWidth + 16.0f;
+		const float TextWidth = Max.x - 16.0f - TextX;
+		DrawListText(GetListBoldFont(), 14.0f, ImVec2(TextX, Min.y + 19.0f), FEEditorStyle::Text, CutWithEllipsis(GetListBoldFont(), 14.0f, Example.Name, TextWidth));
+		if (!Example.Problem.empty())
+		{
+			DrawListText(GetListFont(), 12.0f, ImVec2(TextX, Min.y + 43.0f), FEEditorStyle::Warning, CutWithEllipsis(GetListFont(), 12.0f, Example.Problem, TextWidth));
+		}
+		else
+		{
+			const std::string Facts = GetExampleFacts(Example);
+			DrawListText(GetListFont(), 12.0f, ImVec2(TextX, Min.y + 43.0f), FEEditorStyle::TextMuted, Facts);
+			if (!Example.PluginNames.empty())
+			{
+				const float FactsWidth = GetTextWidth(GetListFont(), 12.0f, Facts);
+				DrawListText(GetListFont(), 12.0f, ImVec2(TextX + FactsWidth, Min.y + 43.0f), FEEditorStyle::Warning, CutWithEllipsis(GetListFont(), 12.0f, "  \xC2\xB7  needs " + GetExamplePlugins(Example), TextWidth - FactsWidth));
+			}
+		}
+
+		ImGui::PopID();
+	}
+
+	ImGui::SetCursorPos(ImVec2(0.0f, 16.0f + static_cast<float>(Examples.size()) * (RowHeight + Gap) - 1.0f));
+	ImGui::Dummy(ImVec2(1.0f, 1.0f));
+	DimCurrentWindowIfCovered();
+	ImGui::EndChild();
+}
+
+void FEProjectManager::DisplayExampleDetailsPanel(const FEProjectExample* Example, const ImVec2 Origin, const float Height)
+{
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	DrawList->AddRectFilled(Origin, ImVec2(Origin.x + DetailsPanelWidth, Origin.y + Height), FEEditorStyle::Panel);
+	DrawList->AddLine(ImVec2(Origin.x + 0.5f, Origin.y), ImVec2(Origin.x + 0.5f, Origin.y + Height), FEEditorStyle::CardBorder);
+
+	const float Padding = 24.0f;
+	const float ContentWidth = DetailsPanelWidth - Padding * 2.0f;
+	const float X = Origin.x + Padding;
+	if (Example == nullptr)
+	{
+		DrawListText(GetListFont(), 14.0f, ImVec2(X, Origin.y + Padding), FEEditorStyle::TextMuted, "Select an example to see its details.");
+		return;
+	}
+
+	float Y = Origin.y + Padding;
+	DrawExampleThumbnail(*Example, ImVec2(X, Y), ImVec2(X + 512.0f, Y + 288.0f), 4.0f);
+	Y += 288.0f + 20.0f;
+	DrawListText(GetListBoldFont(), 20.0f, ImVec2(X, Y), FEEditorStyle::Text, CutWithEllipsis(GetListBoldFont(), 20.0f, Example->Name, ContentWidth));
+	Y += 34.0f;
+
+	const std::string& Description = Example->Problem.empty() ? Example->Description : Example->Problem;
+	if (!Description.empty())
+	{
+		DrawListText(GetListFont(), 14.0f, ImVec2(X, Y), Example->Problem.empty() ? FEEditorStyle::TextMuted : FEEditorStyle::Warning, Description, ContentWidth);
+		Y += GetListFont()->CalcTextSizeA(14.0f, FLT_MAX, ContentWidth, Description.c_str()).y + 20.0f;
+	}
+
+	DrawList->AddLine(ImVec2(X, Y), ImVec2(X + ContentWidth, Y), FEEditorStyle::CardBorder);
+	Y += 16.0f;
+
+	const std::string Plugins = GetExamplePlugins(*Example);
+	const std::string Repository = Example->RepositoryURL.rfind("https://", 0) == 0 ? Example->RepositoryURL.substr(8) : Example->RepositoryURL;
+	const std::pair<const char*, std::string> Facts[] = {
+		{ "Download", Example->DownloadSize != 0 ? GetSizeText(Example->DownloadSize) : std::string("Size is not known") },
+		{ "Version", GetExampleVersion(*Example) + (Example->ReleaseDate.empty() ? "" : ", released " + Example->ReleaseDate) },
+		{ "Plugins", Plugins.empty() ? std::string("None needed") : Plugins },
+		{ "Repository", Repository }
+	};
+
+	const float ValueX = X + 110.0f;
+	for (const std::pair<const char*, std::string>& Fact : Facts)
+	{
+		DrawListText(GetListFont(), 13.0f, ImVec2(X, Y), FEEditorStyle::TextMuted, Fact.first);
+		DrawListText(GetListFont(), 13.0f, ImVec2(ValueX, Y), FEEditorStyle::Text, CutWithEllipsis(GetListFont(), 13.0f, Fact.second, ContentWidth - 110.0f));
+		Y += 26.0f;
+	}
+
+	ImGui::SetCursorScreenPos(ImVec2(X, Origin.y + Height - Padding - 48.0f));
+	if (ListButton("Open on GitHub##Details", ImVec2(ContentWidth, 48.0f), ListButtonKind::Accent) && !IsCoveredByWindow())
+		OpenExampleOnGitHub(*Example);
+}
+
 void FEProjectManager::DisplayBottomBar(const ImVec2 Origin, const float Width, const float Height)
 {
 	const float Padding = bListView ? 24.0f : 32.0f;
@@ -741,6 +1103,14 @@ void FEProjectManager::DisplayBottomBar(const ImVec2 Origin, const float Width, 
 	const float AddWidth = GetListButtonWidth("Add project...", 24.0f);
 	const float AddFolderWidth = GetListButtonWidth("Add projects from folder...", 24.0f);
 	const float PluginsWidth = GetListButtonWidth("Plugins", 24.0f);
+
+	ImGui::SetCursorScreenPos(ImVec2(Origin.x + Width - Padding - PluginsWidth, ButtonY));
+	if (ListButton("Plugins", ImVec2(PluginsWidth, 48.0f)))
+		PLUGINS_WINDOW.SetVisible(true);
+
+	// Other buttons are for projects of the list.
+	if (bExamplesTab)
+		return;
 
 	// In the list view project is opened with the button of details panel.
 	float X = Origin.x + Padding;
@@ -793,10 +1163,6 @@ void FEProjectManager::DisplayBottomBar(const ImVec2 Origin, const float Width, 
 				ShowMessage("No projects were found in \"" + Path + "\".");
 		});
 	}
-
-	ImGui::SetCursorScreenPos(ImVec2(Origin.x + Width - Padding - PluginsWidth, ButtonY));
-	if (ListButton("Plugins", ImVec2(PluginsWidth, 48.0f)))
-		PLUGINS_WINDOW.SetVisible(true);
 }
 
 static bool BeginListPopup(const char* Name)
@@ -1064,7 +1430,11 @@ void FEProjectManager::DisplayProjectSelection()
 	}
 
 	DisplayTopBar(Origin, ContentWidth);
-	if (bDetailsPanel)
+	if (bExamplesTab)
+	{
+		DisplayExamples(Origin, ContentWidth, Height);
+	}
+	else if (bDetailsPanel)
 	{
 		DisplayListView(Projects, Origin, ContentWidth, Height);
 		DisplayDetailsPanel(ImVec2(Origin.x + ContentWidth, Origin.y), Height);
@@ -1074,9 +1444,9 @@ void FEProjectManager::DisplayProjectSelection()
 		DisplayGridView(Projects, Origin, ContentWidth, Height);
 	}
 
-	if (Projects.empty())
+	if (!bExamplesTab && Projects.empty())
 	{
-		const std::string Text = List.empty() ? "No projects yet. Create a new project or add an existing one." : "No project matches the filter.";
+		const std::string Text = List.empty() ? "No projects yet. Create a new project, add an existing one, or get an example." : "No project matches the filter.";
 		DrawListText(GetListFont(), 14.0f, ImVec2(Origin.x + (bDetailsPanel ? 24.0f : 32.0f), Origin.y + TopBarHeight + 24.0f), FEEditorStyle::TextMuted, Text);
 	}
 

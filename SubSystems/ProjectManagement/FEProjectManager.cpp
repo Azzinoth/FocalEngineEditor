@@ -1,4 +1,5 @@
 #include "FEProjectManager.h"
+#include "FEProjectExampleBrowser.h"
 #include "../../FEEditor.h"
 
 static const std::string ProjectListFile = "Resources/ProjectList.txt";
@@ -348,6 +349,8 @@ bool FEProjectManager::OpenProject(const std::string& ProjectFolder)
 	// Thumbnails are needed only by the project list.
 	for (size_t i = 0; i < List.size(); i++)
 		List[i]->ReleaseThumbnail();
+
+	PROJECT_EXAMPLE_BROWSER.ReleaseThumbnails();
 
 	const std::string Folder = FILE_SYSTEM.GetNormalizedPath(ProjectFolder);
 	Current = new FEProject(FILE_SYSTEM.GetFileName(Folder), Folder + "/");

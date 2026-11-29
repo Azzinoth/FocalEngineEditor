@@ -84,9 +84,7 @@ class FEPluginBrowser
 	// Entries without release are removed when refresh is finished.
 	std::vector<bool> EntryHasRelease;
 
-	using RequestCallback = std::function<void(int StatusCode, const std::string& Body, const std::string& RequestErrorMessage)>;
 	CurlPluginInterface* GetCurlPlugin();
-	void SendGetRequest(const std::string& URL, bool bGitHubAPI, RequestCallback OnFinished);
 
 	void RequestRepositoryPage(int Page);
 	void RequestLatestReleases();
@@ -149,6 +147,13 @@ public:
 	const std::vector<std::string>& GetInstalledPluginNames() const;
 
 	static bool IsSameEngineCommit(const std::string& PluginEngineCommit);
+
+	// Other lists of GitHub repositories of the editor send their requests with these.
+	using RequestCallback = std::function<void(int StatusCode, const std::string& Body, const std::string& RequestErrorMessage)>;
+	// With DownloadFilePath response is saved to that file and Body is empty.
+	void SendGetRequest(const std::string& URL, bool bGitHubAPI, RequestCallback OnFinished, const std::string& DownloadFilePath = "");
+	static bool ParseJson(const std::string& Text, Json::Value& OutRoot);
+	static std::string GetJsonString(const Json::Value& Object, const char* Key);
 
 	// Compares dot separated numbers, "v" before them is ignored, returns negative, zero or positive value like strcmp.
 	static int CompareVersions(const std::string& First, const std::string& Second);

@@ -9,6 +9,8 @@
 #include "FEProjectInfo.h"
 #include <functional>
 
+struct FEProjectExample;
+
 class FEProjectManager
 {
 	std::vector<FEProjectInfo*> List;
@@ -63,6 +65,11 @@ private:
 	int Sorting = 0;
 	char Filter[256] = "";
 
+	// Tab with example projects that can be downloaded.
+	bool bExamplesTab = false;
+	char ExampleFilter[256] = "";
+	std::string SelectedExampleName;
+
 	std::string RequestedPopup;
 	FEProjectInfo* PopupProject = nullptr;
 	char PopupName[512] = "";
@@ -78,6 +85,11 @@ private:
 	void DisplayListView(const std::vector<FEProjectInfo*>& Projects, ImVec2 Origin, float Width, float Height);
 	void DisplayDetailsPanel(ImVec2 Origin, float Height);
 	void DisplayBottomBar(ImVec2 Origin, float Width, float Height);
+	std::vector<const FEProjectExample*> GetVisibleExamples();
+	void DisplayExamples(ImVec2 Origin, float Width, float Height);
+	void DisplayExampleGridView(const std::vector<const FEProjectExample*>& Examples, ImVec2 Origin, float Width, float Height);
+	void DisplayExampleListView(const std::vector<const FEProjectExample*>& Examples, ImVec2 Origin, float Width, float Height);
+	void DisplayExampleDetailsPanel(const FEProjectExample* Example, ImVec2 Origin, float Height);
 	void DisplayOpeningMessage(ImVec2 Origin, float Width, float Height);
 	void DisplayProjectMenu(FEProjectInfo* Project);
 	void DisplayPopups();
