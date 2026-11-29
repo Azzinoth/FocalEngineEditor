@@ -1,9 +1,8 @@
 #pragma once
 
 #include "../FocalEngine/FEngine.h"
+#include "../Network/FEDownloadManager.h"
 using namespace FocalEngine;
-
-class CurlPluginInterface;
 
 struct FEPluginBrowserEntry
 {
@@ -47,10 +46,11 @@ struct FEPluginInstallTask
 	bool bUpdate = false;
 	std::string ArchiveURL;
 	std::string ArchivePath;
+	// From the release, 0 if it is not known.
+	uint64_t ArchiveSize = 0;
 	FEPluginInstallState State = FEPluginInstallState::Downloading;
-	uint64_t RequestID = 0;
-	uint64_t DownloadedBytes = 0;
-	uint64_t TotalBytes = 0;
+	// Download of the archive in DOWNLOAD_MANAGER, it has the progress. 0 when archive is not being downloaded.
+	uint64_t DownloadID = 0;
 	// Content of EngineCommit.txt from archive, empty if archive does not have it.
 	std::string EngineCommit;
 	std::string ErrorMessage;
@@ -83,8 +83,6 @@ class FEPluginBrowser
 	std::vector<FEPluginBrowserEntry> EntriesBeingLoaded;
 	// Entries without release are removed when refresh is finished.
 	std::vector<bool> EntryHasRelease;
-
-	CurlPluginInterface* GetCurlPlugin();
 
 	void RequestRepositoryPage(int Page);
 	void RequestLatestReleases();
@@ -152,13 +150,6 @@ public:
 	using RequestCallback = std::function<void(int StatusCode, const std::string& Body, const std::string& RequestErrorMessage)>;
 	// With DownloadFilePath response is saved to that file and Body is empty.
 	void SendGetRequest(const std::string& URL, bool bGitHubAPI, RequestCallback OnFinished, const std::string& DownloadFilePath = "");
-	using DownloadProgressCallback = std::function<void(uint64_t DownloadedBytes, uint64_t TotalBytes)>;
-	// Gets empty text if file was downloaded.
-	using DownloadFinishedCallback = std::function<void(const std::string& DownloadErrorMessage)>;
-	// Download has no time limit. Returns ID for CancelRequest, 0 if CurlPlugin is not loaded.
-	uint64_t DownloadFile(const std::string& URL, const std::string& FilePath, DownloadProgressCallback OnProgress, DownloadFinishedCallback OnFinished);
-	// Callbacks of the request are not called after that.
-	void CancelRequest(uint64_t RequestID);
 	static bool ParseJson(const std::string& Text, Json::Value& OutRoot);
 	static std::string GetJsonString(const Json::Value& Object, const char* Key);
 

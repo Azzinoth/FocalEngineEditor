@@ -166,6 +166,12 @@ file(GLOB ProjectManagement_SRC
 	"SubSystems/ProjectManagement/FEProject.h"
 )
 
+file(GLOB Network_SRC
+	"SubSystems/Network/FECurlPlugin.h"
+	"SubSystems/Network/FEDownloadManager.cpp"
+	"SubSystems/Network/FEDownloadManager.h"
+)
+
 file(GLOB PluginSystem_SRC
 	"SubSystems/PluginSystem/FEEditorAPI.h"
 	"SubSystems/PluginSystem/FEEditorAPIImplementation.cpp"
@@ -291,6 +297,7 @@ add_executable(FocalEngineEditor WIN32
 								 ${VisualNodeSystem_CustomNodes_SRC}
 								 # *************** SUB_SYSTEM ***************
 								 ${ProjectManagement_SRC}
+								 ${Network_SRC}
 								 ${PluginSystem_SRC}
 								 # *************** THIRD_PARTY ***************
 								 ${textEditor_SRC}
@@ -332,6 +339,7 @@ source_group("Source Files/Materials" FILES ${Editor_Materials_SRC})
 source_group("Source Files/NodeSystem/CustomNodes" FILES ${VisualNodeSystem_CustomNodes_SRC})
 # *************** SUB_SYSTEM ***************
 source_group("Source Files/ProjectManagement" FILES ${ProjectManagement_SRC})
+source_group("Source Files/Network" FILES ${Network_SRC})
 source_group("Source Files/PluginSystem" FILES ${PluginSystem_SRC})
 # *************** THIRD_PARTY ***************
 source_group("Source Files/ThirdParty/textEditor" FILES ${textEditor_SRC})

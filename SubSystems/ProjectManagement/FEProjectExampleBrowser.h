@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../FocalEngine/FEngine.h"
+#include "../Network/FEDownloadManager.h"
 using namespace FocalEngine;
 
 struct FEProjectExample
@@ -46,10 +47,8 @@ struct FEProjectExampleDownload
 	std::string ProjectFolder;
 
 	FEProjectExampleDownloadState State = FEProjectExampleDownloadState::Downloading;
-	uint64_t RequestID = 0;
-	uint64_t DownloadedBytes = 0;
-	// 0 while it is not known.
-	uint64_t TotalBytes = 0;
+	// Download of the archive in DOWNLOAD_MANAGER, it has the progress. 0 when archive is not being downloaded.
+	uint64_t DownloadID = 0;
 
 	// Archive and unpacked files are here until the project is moved to its folder.
 	std::string TemporaryFolder;
@@ -98,9 +97,6 @@ class FEProjectExampleBrowser
 	// One download for a repository.
 	std::map<std::string, FEProjectExampleDownload> Downloads;
 	uint64_t LastDownloadNumber = 0;
-	// Temporary folders of cancelled downloads, Update deletes them.
-	std::vector<std::string> FoldersToDelete;
-	uint64_t LastDeleteTime = 0;
 
 	std::string GetTemporaryFolder(const std::string& RepositoryName) const;
 	void UnpackDownload(const std::string& RepositoryName);
@@ -137,8 +133,6 @@ public:
 	// Last download of that repository, nullptr if there was none.
 	const FEProjectExampleDownload* FindDownload(const std::string& RepositoryName) const;
 	bool IsDownloading(const std::string& RepositoryName) const;
-	// Should be called every frame while the project list is shown.
-	void Update();
 };
 
 #define PROJECT_EXAMPLE_BROWSER FEProjectExampleBrowser::GetInstance()

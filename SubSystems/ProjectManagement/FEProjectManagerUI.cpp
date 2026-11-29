@@ -866,16 +866,20 @@ void FEProjectManager::DisplayExampleAction(const FEProjectExample& Example, con
 		const float CancelWidth = GetListButtonWidth("Cancel", 16.0f);
 		const ImVec2 BarMax = ImVec2(bUnpacking ? Max.x : Max.x - CancelWidth - 8.0f, Max.y);
 
+		const FEDownload* ArchiveDownload = DOWNLOAD_MANAGER.GetDownload(Download->DownloadID);
+		const uint64_t DownloadedBytes = ArchiveDownload != nullptr ? ArchiveDownload->DownloadedBytes : 0;
+		const uint64_t TotalBytes = ArchiveDownload != nullptr ? ArchiveDownload->TotalBytes : 0;
+
 		float Fraction = bUnpacking ? 1.0f : 0.0f;
 		std::string Text = "Unpacking...";
-		if (!bUnpacking && Download->TotalBytes > 0)
+		if (!bUnpacking && TotalBytes > 0)
 		{
-			Fraction = std::min(1.0f, static_cast<float>(static_cast<double>(Download->DownloadedBytes) / static_cast<double>(Download->TotalBytes)));
-			Text = std::to_string(static_cast<int>(Fraction * 100.0f)) + "% of " + GetSizeText(Download->TotalBytes);
+			Fraction = std::min(1.0f, static_cast<float>(static_cast<double>(DownloadedBytes) / static_cast<double>(TotalBytes)));
+			Text = std::to_string(static_cast<int>(Fraction * 100.0f)) + "% of " + GetSizeText(TotalBytes);
 		}
 		else if (!bUnpacking)
 		{
-			Text = Download->DownloadedBytes == 0 ? "Connecting..." : "Downloaded " + GetSizeText(Download->DownloadedBytes);
+			Text = DownloadedBytes == 0 ? "Connecting..." : "Downloaded " + GetSizeText(DownloadedBytes);
 		}
 
 		DrawList->AddRectFilled(Min, BarMax, FEEditorStyle::Button, 4.0f);
@@ -1547,8 +1551,6 @@ void FEProjectManager::DisplayOpeningMessage(const ImVec2 Origin, const float Wi
 
 void FEProjectManager::DisplayProjectSelection()
 {
-	PROJECT_EXAMPLE_BROWSER.Update();
-
 	const std::vector<FEProjectInfo*> Projects = GetVisibleProjects();
 	if (!IsInProjectList(Selected))
 		Selected = Projects.empty() ? nullptr : Projects[0];

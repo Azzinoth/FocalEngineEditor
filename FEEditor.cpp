@@ -1,5 +1,6 @@
 #include "FEEditor.h"
 #include "SubSystems/PluginSystem/FEEditorPluginManager.h"
+#include "SubSystems/Network/FEDownloadManager.h"
 #include "EditorWindows/PluginsWindow.h"
 
 FEEditor::FEEditor()
@@ -1321,6 +1322,8 @@ bool FEEditor::SetFocusedScene(const FEUUID& NewSceneInFocusID)
 
 void FEEditor::UpdateBeforeRender()
 {
+	DOWNLOAD_MANAGER.Update();
+
 	// Before rendering, we need to ensure that if scene is in editor mode, it's main camera would be editor camera.
 	FEProject* CurrentProject = PROJECT_MANAGER.GetCurrent();
 	if (CurrentProject != nullptr)

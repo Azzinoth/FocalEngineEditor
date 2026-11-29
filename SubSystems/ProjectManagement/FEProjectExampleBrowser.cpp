@@ -372,14 +372,13 @@ void FEProjectExampleBrowser::Download(const FEProjectExample& Example)
 	NewDownload.RepositoryName = Example.RepositoryName;
 	NewDownload.ReleaseTag = Example.ReleaseTag;
 	NewDownload.ProjectFolder = Example.ProjectFolder;
-	NewDownload.TotalBytes = Example.DownloadSize;
 	NewDownload.TemporaryFolder = GetTemporaryFolder(Example.RepositoryName);
 	NewDownload.ArchivePath = NewDownload.TemporaryFolder + "/Archive.zip";
 
 	const std::string RepositoryName = Example.RepositoryName;
 	const uint64_t Number = NewDownload.Number;
+	const std::string TemporaryFolder = NewDownload.TemporaryFolder;
 	const std::string DefaultFolder = PROJECT_MANAGER.GetDefaultProjectsFolder();
-	FoldersToDelete.erase(std::remove(FoldersToDelete.begin(), FoldersToDelete.end(), NewDownload.TemporaryFolder), FoldersToDelete.end());
 	if (FILE_SYSTEM.DoesDirectoryExist(NewDownload.TemporaryFolder))
 		FILE_SYSTEM.DeleteDirectory(NewDownload.TemporaryFolder);
 
@@ -391,33 +390,29 @@ void FEProjectExampleBrowser::Download(const FEProjectExample& Example)
 
 	// Archive that GitHub makes of the release tag, the whole repository is in one folder inside it.
 	const std::string URL = "https://github.com/" + Owner + "/" + RepositoryName + "/archive/refs/tags/" + EncodeURLPath(Example.ReleaseTag) + ".zip";
-	const uint64_t RequestID = PLUGIN_BROWSER.DownloadFile(URL, NewDownload.ArchivePath, [this, RepositoryName, Number](const uint64_t DownloadedBytes, const uint64_t TotalBytes) {
-		const auto Iterator = Downloads.find(RepositoryName);
-		if (Iterator == Downloads.end() || Iterator->second.Number != Number)
-			return;
-
-		Iterator->second.DownloadedBytes = DownloadedBytes;
-		if (TotalBytes > 0)
-			Iterator->second.TotalBytes = TotalBytes;
-	}, [this, RepositoryName, Number](const std::string& DownloadErrorMessage) {
-		const auto Iterator = Downloads.find(RepositoryName);
-		if (Iterator == Downloads.end() || Iterator->second.Number != Number)
-			return;
-
-		Iterator->second.RequestID = 0;
-		if (!DownloadErrorMessage.empty())
+	NewDownload.DownloadID = DOWNLOAD_MANAGER.Start(URL, NewDownload.ArchivePath, [this, RepositoryName, Number, TemporaryFolder](const FEDownload& ArchiveDownload) {
+		// Canceled download is already forgotten, only its folder is left. Next download of the repository uses the same folder.
+		if (ArchiveDownload.State == FEDownloadState::Canceled)
 		{
-			FailDownload(RepositoryName, Number, DownloadErrorMessage);
+			if (!IsDownloading(RepositoryName) && FILE_SYSTEM.DoesDirectoryExist(TemporaryFolder))
+				FILE_SYSTEM.DeleteDirectory(TemporaryFolder);
+
+			return;
+		}
+
+		const auto Iterator = Downloads.find(RepositoryName);
+		if (Iterator == Downloads.end() || Iterator->second.Number != Number)
+			return;
+
+		Iterator->second.DownloadID = 0;
+		if (ArchiveDownload.State != FEDownloadState::Finished)
+		{
+			FailDownload(RepositoryName, Number, ArchiveDownload.ErrorMessage);
 			return;
 		}
 
 		UnpackDownload(RepositoryName);
-	});
-
-	// Download could have failed already.
-	const auto Iterator = Downloads.find(RepositoryName);
-	if (Iterator != Downloads.end() && Iterator->second.Number == Number && Iterator->second.State == FEProjectExampleDownloadState::Downloading)
-		Iterator->second.RequestID = RequestID;
+	}, Example.DownloadSize);
 }
 
 void FEProjectExampleBrowser::CancelDownload(const std::string& RepositoryName)
@@ -426,26 +421,9 @@ void FEProjectExampleBrowser::CancelDownload(const std::string& RepositoryName)
 	if (Iterator == Downloads.end() || Iterator->second.State != FEProjectExampleDownloadState::Downloading)
 		return;
 
-	PLUGIN_BROWSER.CancelRequest(Iterator->second.RequestID);
-	// File of a cancelled request stays open for a short time, so its folder is deleted later.
-	FoldersToDelete.push_back(Iterator->second.TemporaryFolder);
-	LastDeleteTime = TIME.GetTimeStamp(FE_TIME_RESOLUTION_SECONDS);
+	// Temporary folder is deleted when download manager tells that the download is canceled.
+	DOWNLOAD_MANAGER.Cancel(Iterator->second.DownloadID);
 	Downloads.erase(Iterator);
-}
-
-void FEProjectExampleBrowser::Update()
-{
-	// One try in a second, a try in every frame would fill the log while a file is still open.
-	const uint64_t CurrentTime = TIME.GetTimeStamp(FE_TIME_RESOLUTION_SECONDS);
-	if (FoldersToDelete.empty() || CurrentTime == LastDeleteTime)
-		return;
-
-	LastDeleteTime = CurrentTime;
-	for (size_t i = FoldersToDelete.size(); i-- > 0;)
-	{
-		if (!FILE_SYSTEM.DoesDirectoryExist(FoldersToDelete[i]) || FILE_SYSTEM.DeleteDirectory(FoldersToDelete[i]))
-			FoldersToDelete.erase(FoldersToDelete.begin() + i);
-	}
 }
 
 void FEProjectExampleBrowser::FailDownload(const std::string& RepositoryName, const uint64_t Number, const std::string& Message)

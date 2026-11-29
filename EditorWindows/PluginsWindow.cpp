@@ -1165,16 +1165,21 @@ void FEEditorPluginsWindow::RenderInstallProgress(const FEPluginInstallTask& Tas
 	switch (Task.State)
 	{
 		case FEPluginInstallState::Downloading:
-			if (Task.TotalBytes > 0)
+		{
+			const FEDownload* Download = DOWNLOAD_MANAGER.GetDownload(Task.DownloadID);
+			const uint64_t DownloadedBytes = Download != nullptr ? Download->DownloadedBytes : 0;
+			const uint64_t TotalBytes = Download != nullptr ? Download->TotalBytes : 0;
+			if (TotalBytes > 0)
 			{
-				Fraction = ImClamp(static_cast<float>(static_cast<double>(Task.DownloadedBytes) / static_cast<double>(Task.TotalBytes)), 0.0f, 1.0f);
+				Fraction = ImClamp(static_cast<float>(static_cast<double>(DownloadedBytes) / static_cast<double>(TotalBytes)), 0.0f, 1.0f);
 				Text = std::to_string(static_cast<int>(Fraction * 100.0f)) + "%";
 			}
 			else
 			{
-				Text = FormatFileSize(Task.DownloadedBytes);
+				Text = FormatFileSize(DownloadedBytes);
 			}
 			break;
+		}
 
 		case FEPluginInstallState::CheckingArchive:
 			Text = "Checking...";
