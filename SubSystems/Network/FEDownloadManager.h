@@ -36,8 +36,6 @@ class FEDownloadManager
 		FEDownload Info;
 		uint64_t RequestID = 0;
 		std::function<void(const FEDownload& Download)> OnFinished;
-		// Milliseconds.
-		uint64_t CancelTime = 0;
 	};
 
 	std::map<uint64_t, DownloadRecord> Downloads;
@@ -57,8 +55,8 @@ public:
 	// nullptr if OnFinished of download was already called.
 	const FEDownload* GetDownload(uint64_t DownloadID) const;
 
-	// CurlPlugin can not pause a request yet, so Pause and Resume do nothing and return false.
-	bool IsPauseSupported() const;
+	// Paused download keeps its connection open, server could close it after a while, download fails then.
+	// Pause returns false if download is not being downloaded, Resume if it is not paused.
 	bool Pause(uint64_t DownloadID);
 	bool Resume(uint64_t DownloadID);
 

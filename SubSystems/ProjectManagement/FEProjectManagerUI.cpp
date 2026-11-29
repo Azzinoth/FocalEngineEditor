@@ -864,9 +864,12 @@ void FEProjectManager::DisplayExampleAction(const FEProjectExample& Example, con
 	{
 		const bool bUnpacking = Download->State == FEProjectExampleDownloadState::Unpacking;
 		const float CancelWidth = GetListButtonWidth("Cancel", 16.0f);
-		const ImVec2 BarMax = ImVec2(bUnpacking ? Max.x : Max.x - CancelWidth - 8.0f, Max.y);
+		// Wide enough for both of its labels, so the button does not change its size.
+		const float PauseWidth = GetListButtonWidth("Resume", 16.0f);
+		const ImVec2 BarMax = ImVec2(bUnpacking ? Max.x : Max.x - CancelWidth - 8.0f - PauseWidth - 8.0f, Max.y);
 
 		const FEDownload* ArchiveDownload = DOWNLOAD_MANAGER.GetDownload(Download->DownloadID);
+		const bool bPaused = ArchiveDownload != nullptr && ArchiveDownload->State == FEDownloadState::Paused;
 		const uint64_t DownloadedBytes = ArchiveDownload != nullptr ? ArchiveDownload->DownloadedBytes : 0;
 		const uint64_t TotalBytes = ArchiveDownload != nullptr ? ArchiveDownload->TotalBytes : 0;
 
@@ -875,7 +878,12 @@ void FEProjectManager::DisplayExampleAction(const FEProjectExample& Example, con
 		if (!bUnpacking && TotalBytes > 0)
 		{
 			Fraction = std::min(1.0f, static_cast<float>(static_cast<double>(DownloadedBytes) / static_cast<double>(TotalBytes)));
-			Text = std::to_string(static_cast<int>(Fraction * 100.0f)) + "% of " + GetSizeText(TotalBytes);
+			const std::string Percent = std::to_string(static_cast<int>(Fraction * 100.0f)) + "%";
+			Text = bPaused ? "Paused at " + Percent : Percent + " of " + GetSizeText(TotalBytes);
+		}
+		else if (!bUnpacking && bPaused)
+		{
+			Text = "Paused";
 		}
 		else if (!bUnpacking)
 		{
@@ -884,12 +892,25 @@ void FEProjectManager::DisplayExampleAction(const FEProjectExample& Example, con
 
 		DrawList->AddRectFilled(Min, BarMax, FEEditorStyle::Button, 4.0f);
 		if (Fraction > 0.0f)
-			DrawList->AddRectFilled(Min, ImVec2(Min.x + (BarMax.x - Min.x) * Fraction, BarMax.y), FEEditorStyle::AccentMuted, 4.0f);
+			DrawList->AddRectFilled(Min, ImVec2(Min.x + (BarMax.x - Min.x) * Fraction, BarMax.y), bPaused ? FEEditorStyle::ButtonHovered : FEEditorStyle::AccentMuted, 4.0f);
 
 		DrawList->AddRect(Min, BarMax, FEEditorStyle::ButtonBorder, 4.0f);
 		DrawListText(GetListFont(), 13.0f, ImVec2(Min.x + (BarMax.x - Min.x - GetTextWidth(GetListFont(), 13.0f, Text)) / 2.0f, Min.y + (Size.y - 13.0f) / 2.0f), FEEditorStyle::Text, Text);
 		if (bUnpacking)
 			return;
+
+		ImGui::SetCursorScreenPos(ImVec2(Max.x - CancelWidth - 8.0f - PauseWidth, Min.y));
+		if (ListButton(bPaused ? "Resume##PauseOrResume" : "Pause##PauseOrResume", ImVec2(PauseWidth, Size.y)) && bCanClick)
+		{
+			if (bPaused)
+			{
+				DOWNLOAD_MANAGER.Resume(Download->DownloadID);
+			}
+			else
+			{
+				DOWNLOAD_MANAGER.Pause(Download->DownloadID);
+			}
+		}
 
 		ImGui::SetCursorScreenPos(ImVec2(Max.x - CancelWidth, Min.y));
 		if (ListButton("Cancel", ImVec2(CancelWidth, Size.y)) && bCanClick)
@@ -1131,7 +1152,10 @@ void FEProjectManager::DisplayExampleListView(const std::vector<const FEProjectE
 		const FEProjectExampleDownload* Download = PROJECT_EXAMPLE_BROWSER.FindDownload(Example.RepositoryName);
 		if (PROJECT_EXAMPLE_BROWSER.IsDownloading(Example.RepositoryName))
 		{
+			const FEDownload* ArchiveDownload = DOWNLOAD_MANAGER.GetDownload(Download->DownloadID);
 			StateText = Download->State == FEProjectExampleDownloadState::Unpacking ? "Unpacking..." : "Downloading...";
+			if (ArchiveDownload != nullptr && ArchiveDownload->State == FEDownloadState::Paused)
+				StateText = "Paused";
 		}
 		else if (GetProjectOfExample(Example.RepositoryName, Example.ReleaseTag) != nullptr)
 		{
