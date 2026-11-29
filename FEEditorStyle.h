@@ -2,7 +2,7 @@
 
 #include "../FEngine.h"
 
-// Colors of the editor interface.
+// Colors of the editor interface, and names of resource types.
 namespace FEEditorStyle
 {
 	constexpr ImU32 Background = IM_COL32(0x16, 0x18, 0x1C, 255);
@@ -102,6 +102,27 @@ namespace FEEditorStyle
 			case FE_ASSET_PACKAGE: return TypeAssetPackage;
 			case FE_NATIVE_SCRIPT_MODULE: return TypeNativeScriptModule;
 			default: return TextDisabled;
+		}
+	}
+
+	// Name of a type as the interface shows it, the only place where a type gets its name. An object without a type is a folder of the content browser.
+	inline const char* GetTypeName(const FE_OBJECT_TYPE Type)
+	{
+		switch (Type)
+		{
+			case FE_NULL: return "Folder";
+			case FE_SHADER: return "Shader";
+			case FE_MESH: return "Mesh";
+			case FE_TEXTURE: return "Texture";
+			case FE_MATERIAL: return "Material";
+			case FE_GAMEMODEL: return "Game model";
+			case FE_POINT_CLOUD: return "Point cloud";
+			case FE_PREFAB: return "Prefab";
+			case FE_SCENE: return "Scene";
+			case FE_ASSET_PACKAGE: return "Asset package";
+			case FE_NATIVE_SCRIPT_MODULE: return "Script module";
+			case FE_SCENE_GRAPH_NODE: return "Entity";
+			default: return "";
 		}
 	}
 

@@ -2324,7 +2324,7 @@ void FEEditorInspectorWindow::DisplayTerrainSettings(FEEntity* TerrainEntity)
 		for (size_t i = 0; i < size_t(TerrainComponent.LayersUsed()); i++)
 		{
 			TerrainChangeMaterialIndices[i] = int(i);
-			TerrainChangeLayerMaterialTargets[i] = DRAG_AND_DROP_MANAGER.AddTarget(FE_MATERIAL, TerrainChangeMaterialTargetCallback, (void**)&TerrainChangeMaterialIndices[i], "Drop to assing material to " + TerrainComponent.GetLayerInSlot(i)->GetName());
+			TerrainChangeLayerMaterialTargets[i] = DRAG_AND_DROP_MANAGER.AddTarget(FE_MATERIAL, TerrainChangeMaterialTargetCallback, (void**)&TerrainChangeMaterialIndices[i], "Drop to assign material to " + TerrainComponent.GetLayerInSlot(i)->GetName());
 		}
 	}
 

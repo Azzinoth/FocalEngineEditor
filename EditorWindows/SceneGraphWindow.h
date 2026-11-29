@@ -26,6 +26,7 @@ class FEEditorSceneGraphWindow
 	FETexture* PointCloudIcon = nullptr;
 	FETexture* NativeScriptIcon = nullptr;
 	FETexture* VolumeIcon = nullptr;
+	FETexture* TagIcon = nullptr;
 
     FETexture* VisibilityOnIcon = nullptr;
     FETexture* VisibilityOffIcon = nullptr;
@@ -66,6 +67,7 @@ class FEEditorSceneGraphWindow
     static void ContextMenuRenderingFunction(SceneGraphUI::NodeHandle Node);
 	static void RenameNodeFunction(SceneGraphUI::NodeHandle Node, std::string NewName);
 
+    SceneGraphUI::NodeWidget TagIndicator;
     SceneGraphUI::NodeWidget CameraComponentIndicator;
     SceneGraphUI::NodeWidget LightComponentIndicator;
     SceneGraphUI::NodeWidget GameModelComponentIndicator;

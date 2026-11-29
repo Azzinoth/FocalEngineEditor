@@ -215,7 +215,7 @@ void EditGameModelPopup::Show(FEGameModel* GameModel)
 		{
 			LODMeshCallbackInfo[i].LODLevel = static_cast<int>(i);
 			LODMeshCallbackInfo[i].Window = this;
-			LODMeshTarget[i] = DRAG_AND_DROP_MANAGER.AddTarget(FE_MESH, DragAndDropLODMeshCallback, reinterpret_cast<void**>(&LODMeshCallbackInfo[i]), "Drop to assing LOD" + std::to_string(i) + " mesh");
+			LODMeshTarget[i] = DRAG_AND_DROP_MANAGER.AddTarget(FE_MESH, DragAndDropLODMeshCallback, reinterpret_cast<void**>(&LODMeshCallbackInfo[i]), "Drop to assign LOD" + std::to_string(i) + " mesh");
 		}
 
 		MaterialCallbackInfo.bBillboardMaterial = false;
@@ -224,8 +224,8 @@ void EditGameModelPopup::Show(FEGameModel* GameModel)
 		BillboardMaterialCallbackInfo.bBillboardMaterial = true;
 		BillboardMaterialCallbackInfo.Window = this;
 
-		MaterialTarget = DRAG_AND_DROP_MANAGER.AddTarget(FE_MATERIAL, DragAndDropMaterialCallback, reinterpret_cast<void**>(&MaterialCallbackInfo), "Drop to assing material");
-		BillboardMaterialTarget = DRAG_AND_DROP_MANAGER.AddTarget(FE_MATERIAL, DragAndDropMaterialCallback, reinterpret_cast<void**>(&BillboardMaterialCallbackInfo), "Drop to assing billboard material");
+		MaterialTarget = DRAG_AND_DROP_MANAGER.AddTarget(FE_MATERIAL, DragAndDropMaterialCallback, reinterpret_cast<void**>(&MaterialCallbackInfo), "Drop to assign material");
+		BillboardMaterialTarget = DRAG_AND_DROP_MANAGER.AddTarget(FE_MATERIAL, DragAndDropMaterialCallback, reinterpret_cast<void**>(&BillboardMaterialCallbackInfo), "Drop to assign billboard material");
 		// ************** Drag&Drop END **************
 	}
 }

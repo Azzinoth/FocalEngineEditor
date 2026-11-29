@@ -114,31 +114,19 @@ static void CreateNewPrefabCallback(const std::vector<FEObject*> SelectionsResul
 	SELECT_FEOBJECT_POPUP.SetOneObjectSelectonMode(true);
 }
 
+// A texture is named by its kind, other items by their type.
 static std::string GetItemTypeName(FEObject* Item)
 {
-	switch (Item->GetType())
+	if (Item->GetType() == FE_TEXTURE)
 	{
-		case FE_NULL: return "Folder";
-		case FE_SHADER: return "Shader";
-		case FE_MESH: return "Mesh";
-		case FE_TEXTURE:
-		{
-			FETexture* Texture = RESOURCE_MANAGER.GetTexture(Item->GetID());
-			if (Texture != nullptr && Texture->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_3D)
-				return "3D texture";
-			if (Texture != nullptr && Texture->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_CUBE)
-				return "Cube texture";
-			return "Texture";
-		}
-		case FE_MATERIAL: return "Material";
-		case FE_GAMEMODEL: return "Game model";
-		case FE_POINT_CLOUD: return "Point cloud";
-		case FE_PREFAB: return "Prefab";
-		case FE_SCENE: return "Scene";
-		case FE_ASSET_PACKAGE: return "Asset package";
-		case FE_NATIVE_SCRIPT_MODULE: return "Script module";
-		default: return "";
+		FETexture* Texture = RESOURCE_MANAGER.GetTexture(Item->GetID());
+		if (Texture != nullptr && Texture->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_3D)
+			return "3D texture";
+		if (Texture != nullptr && Texture->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_CUBE)
+			return "Cube texture";
 	}
+
+	return FEEditorStyle::GetTypeName(Item->GetType());
 }
 
 // Icons are white and take this color, folders have no color of their own.

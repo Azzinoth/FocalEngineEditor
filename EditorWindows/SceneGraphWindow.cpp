@@ -2,6 +2,11 @@
 #include "../FEEditor.h"
 using namespace SceneGraphUI;
 
+static bool HasTag(FEEntity* Entity)
+{
+	return Entity != nullptr && Entity->HasComponent<FETagComponent>() && !Entity->GetComponent<FETagComponent>().GetTag().empty();
+}
+
 FEEditorSceneGraphWindow::FEEditorSceneGraphWindow()
 {
 	SceneGraphBackend = new FESceneGraphBackend();
@@ -65,10 +70,23 @@ void FEEditorSceneGraphWindow::InitializeResources()
 	VolumeIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/VolumetricSceneGraphIcon.png", "VolumetricSceneGraphIcon");
 	RESOURCE_MANAGER.SetTag(VolumeIcon, EDITOR_RESOURCE_TAG);
 
+	TagIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/TagSceneGraphIcon.png", "TagSceneGraphIcon");
+	RESOURCE_MANAGER.SetTag(TagIcon, EDITOR_RESOURCE_TAG);
+
 	VisibilityOnIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/VisibilityOn.png", "VisibilityOnIcon");
 	RESOURCE_MANAGER.SetTag(VisibilityOnIcon, EDITOR_RESOURCE_TAG);
 	VisibilityOffIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/VisibilityOff.png", "VisibilityOffIcon");
 	RESOURCE_MANAGER.SetTag(VisibilityOffIcon, EDITOR_RESOURCE_TAG);
+
+	// The tag icon is the first widget of a row, RenderTagToolTip relies on that.
+	TagIndicator.Icon = TagIcon->GetTextureID();
+	TagIndicator.bIsInteractive = false;
+	TagIndicator.bIsVisibleByDefault = false;
+	TagIndicator.IconColor = FEEditorStyle::ToVec4(FEEditorStyle::TextMuted);
+	TagIndicator.IsVisiblePredicate = [](SceneGraphUI::NodeHandle Node) -> bool {
+		return HasTag(Node.As<FENaiveSceneGraphNode>()->GetEntity());
+	};
+	SceneGraphUI->AddNodeWidget(TagIndicator);
 
 	CameraComponentIndicator.Icon = CameraIcon->GetTextureID();
 	CameraComponentIndicator.bIsInteractive = false;
@@ -399,7 +417,7 @@ DragAndDropTarget* FEEditorSceneGraphWindow::GetSceneNodeDragAndDropTarget(FENai
 	{
 		SceneNodeDragAndDropTargets[UniqueID] = DRAG_AND_DROP_MANAGER.AddTarget(std::vector<FE_OBJECT_TYPE> { FE_SCENE_GRAPH_NODE },
 			SceneNodeDragAndDropCallback, reinterpret_cast<void**>(NodeToFind),
-			std::vector<std::string> { "Drop move to that parent" });
+			std::vector<std::string> { "Drop to move under this entity" });
 	}
 
 	return SceneNodeDragAndDropTargets[UniqueID];
@@ -522,10 +540,29 @@ void FEEditorSceneGraphWindow::OnNodeHovered(SceneGraphUI::NodeHandle Node)
 	}
 }
 
+// A widget has one tooltip text for all rows, so the tag of a row is shown here. The name of the row is the last item, the tag icon is right after it.
+static void RenderTagToolTip(FEEntity* Entity)
+{
+	if (!HasTag(Entity) || !ImGui::IsWindowHovered())
+		return;
+
+	// Widgets of a row are 0.9 of its height.
+	const float IconSize = ImGui::GetItemRectSize().y * 0.9f;
+	const ImVec2 IconMin = ImVec2(ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x, ImGui::GetItemRectMin().y);
+	const ImVec2 IconMax = ImVec2(IconMin.x + IconSize, ImGui::GetItemRectMax().y);
+	if (!ImGui::IsMouseHoveringRect(IconMin, IconMax))
+		return;
+
+	ImGui::PushFont(nullptr, SCENE_GRAPH_WINDOW.GetSceneGraphUI()->GetFontSize() / 2.0f);
+	ImGui::SetTooltip("Tag: %s", Entity->GetComponent<FETagComponent>().GetTag().c_str());
+	ImGui::PopFont();
+}
+
 void FEEditorSceneGraphWindow::AfterNodeRender(SceneGraphUI::NodeHandle Node)
 {
 	FENaiveSceneGraphNode* NaiveNode = Node.As<FENaiveSceneGraphNode>();
 	SCENE_GRAPH_WINDOW.GetSceneNodeDragAndDropTarget(NaiveNode)->StickToItem();
+	RenderTagToolTip(NaiveNode->GetEntity());
 }
 
 void FEEditorSceneGraphWindow::ContextMenuRenderingFunction(SceneGraphUI::NodeHandle Node)

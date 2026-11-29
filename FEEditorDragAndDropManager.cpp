@@ -1,4 +1,5 @@
 #include "FEEditorDragAndDropManager.h"
+#include "FEEditorStyle.h"
 using namespace FocalEngine;
 
 DragAndDropManager::DragAndDropManager() {}
@@ -31,45 +32,73 @@ DragAndDropTarget* DragAndDropManager::AddTarget(DragAndDropTarget* NewTarget)
 	return Targets.back();
 }
 
+// Card: picture, name and type of the dragged object, and what a drop here does.
 void DragAndDropManager::DrawToolTip() const
 {
+	const bool bCanBeDropped = ObjectCanBeDroped();
+	ImGui::PushStyleColor(ImGuiCol_PopupBg, FEEditorStyle::Card);
+	ImGui::PushStyleColor(ImGuiCol_Border, bCanBeDropped ? FEEditorStyle::AccentMuted : FEEditorStyle::PopupBorder);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, bCanBeDropped ? 2.0f : 1.0f);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 10.0f));
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 6.0f));
 	ImGui::Begin("dragAndDrop info", nullptr, ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar);
 
-	const std::string ActionText = GetToolTipText();
-
-	ImGui::Text(ActionText.c_str());
-	ImGui::TextUnformatted(("Name: " + Object->GetName() + "\nType: " + FEObjectTypeToString(Object->GetType())).c_str());
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
 	if (PreviewTexture != nullptr)
-		ImGui::Image(PreviewTexture->GetTextureID(), ImVec2(128, 128), UV0, UV1);
+	{
+		const float PictureSize = 56.0f;
+		const float PictureRounding = 4.0f;
+		const ImVec2 PictureMin = ImGui::GetCursorScreenPos();
+		const ImVec2 PictureMax = ImVec2(PictureMin.x + PictureSize, PictureMin.y + PictureSize);
+		DrawList->AddRectFilled(PictureMin, PictureMax, FEEditorStyle::Background, PictureRounding);
+		DrawList->AddImageRounded(PreviewTexture->GetTextureID(), PictureMin, PictureMax, UV0, UV1, IM_COL32_WHITE, PictureRounding);
+		DrawList->AddRect(PictureMin, PictureMax, FEEditorStyle::CardBorder, PictureRounding);
+		ImGui::Dummy(ImVec2(PictureSize, PictureSize));
+		ImGui::SameLine();
+	}
+
+	const float SmallFontSize = 16.0f;
+	ImGui::BeginGroup();
+	ImGui::TextUnformatted(Object->GetName().c_str());
+	ImGui::PushFont(nullptr, SmallFontSize);
+	const float DotRadius = 4.0f;
+	const ImVec2 DotPosition = ImGui::GetCursorScreenPos();
+	DrawList->AddCircleFilled(ImVec2(DotPosition.x + DotRadius, floorf(DotPosition.y + SmallFontSize / 2.0f)), DotRadius, FEEditorStyle::GetTypeColor(Object->GetType()));
+	ImGui::SetCursorPosX(ImGui::GetCursorPosX() + DotRadius * 2.0f + 8.0f);
+	ImGui::PushStyleColor(ImGuiCol_Text, FEEditorStyle::TextMuted);
+	ImGui::TextUnformatted(FEEditorStyle::GetTypeName(Object->GetType()));
+	ImGui::PopStyleColor();
+	ImGui::EndGroup();
+
+	ImGui::PushStyleColor(ImGuiCol_Text, bCanBeDropped ? FEEditorStyle::Accent : FEEditorStyle::TextDisabled);
+	ImGui::TextUnformatted(GetToolTipText().c_str());
+	ImGui::PopStyleColor();
+	ImGui::PopFont();
 
 	ImGui::End();
+	ImGui::PopStyleVar(4);
+	ImGui::PopStyleColor(2);
 }
 
 std::string DragAndDropManager::GetToolTipText() const
 {
-	std::string Result = "No action available";
-	if (Object == nullptr)
-		return Result;
-
-	for (size_t i = 0; i < Targets.size(); i++)
+	if (Object != nullptr)
 	{
-		if (Targets[i]->GetActive())
+		for (size_t i = 0; i < Targets.size(); i++)
 		{
+			if (!Targets[i]->GetActive())
+				continue;
+
 			for (size_t j = 0; j < Targets[i]->AcceptedTypes.size(); j++)
 			{
 				if (Targets[i]->AcceptedTypes[j] == Object->GetType())
-				{
-					Result = Targets[i]->ToolTipTexts[j];
-					break;
-				}
+					return Targets[i]->ToolTipTexts[j];
 			}
 		}
-
-		if (Result != "No action available")
-			break;
 	}
 
-	return Result;
+	return "Can not be dropped here";
 }
 
 void DragAndDropManager::Render() const
@@ -104,7 +133,6 @@ void DragAndDropManager::Render() const
 	ImGui::GetStyle().Colors[ImGuiCol_Border] = OldImGuiColBorder;
 	ImGui::PopStyleVar();
 
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 8));
 	ImVec2 NewPosition = Cursor;
 	NewPosition.x += 0;
 	NewPosition.y += 48;
@@ -114,8 +142,6 @@ void DragAndDropManager::Render() const
 
 	for (size_t i = 0; i < Targets.size(); i++)
 		Targets[i]->bActive = false;
-
-	ImGui::PopStyleVar();
 }
 
 void DragAndDropManager::DropAction()
