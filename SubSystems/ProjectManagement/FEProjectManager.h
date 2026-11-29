@@ -36,6 +36,10 @@ public:
 	bool DeleteProject(FEProjectInfo* Project);
 	bool RenameProject(FEProjectInfo* Project, const std::string& NewName);
 	bool LocateProject(FEProjectInfo* Project, const std::string& NewFolder);
+	// Project of the list that was downloaded from this repository of examples, nullptr if there is none or its folder is missing.
+	// With empty Version any version of the example is found.
+	FEProjectInfo* GetProjectOfExample(const std::string& Repository, const std::string& Version = "");
+	void SetProjectExample(FEProjectInfo* Project, const std::string& Repository, const std::string& Version);
 
 	bool CreateNewProject(std::string ProjectName, std::string ProjectPath);
 	bool OpenProject(const std::string& ProjectFolder);
@@ -90,6 +94,7 @@ private:
 	void DisplayExampleGridView(const std::vector<const FEProjectExample*>& Examples, ImVec2 Origin, float Width, float Height);
 	void DisplayExampleListView(const std::vector<const FEProjectExample*>& Examples, ImVec2 Origin, float Width, float Height);
 	void DisplayExampleDetailsPanel(const FEProjectExample* Example, ImVec2 Origin, float Height);
+	void DisplayExampleAction(const FEProjectExample& Example, ImVec2 Min, ImVec2 Size, bool bAccent);
 	void DisplayOpeningMessage(ImVec2 Origin, float Width, float Height);
 	void DisplayProjectMenu(FEProjectInfo* Project);
 	void DisplayPopups();

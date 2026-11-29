@@ -19,6 +19,9 @@ public:
 	const std::string& GetCreatedWith() const;
 	const std::string& GetSavedWith() const;
 	const std::vector<std::string>& GetPluginNames() const;
+	// Repository and release tag of the example that project was downloaded from, empty for other projects.
+	const std::string& GetExampleRepository() const;
+	const std::string& GetExampleVersion() const;
 
 	FETexture* GetThumbnail();
 private:
@@ -35,6 +38,8 @@ private:
 	std::string CreatedWith;
 	std::string SavedWith;
 	std::vector<std::string> PluginNames;
+	std::string ExampleRepository;
+	std::string ExampleVersion;
 	FETexture* Thumbnail = nullptr;
 	bool bThumbnailLoaded = false;
 

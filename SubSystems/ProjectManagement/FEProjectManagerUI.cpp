@@ -794,19 +794,19 @@ static std::string GetSizeText(const uint64_t Bytes)
 	return Text;
 }
 
-static std::string GetExampleVersion(const FEProjectExample& Example)
+static std::string GetVersionText(const std::string& ReleaseTag)
 {
-	if (!Example.ReleaseTag.empty() && (Example.ReleaseTag[0] == 'v' || Example.ReleaseTag[0] == 'V'))
-		return Example.ReleaseTag.substr(1);
+	if (!ReleaseTag.empty() && (ReleaseTag[0] == 'v' || ReleaseTag[0] == 'V'))
+		return ReleaseTag.substr(1);
 
-	return Example.ReleaseTag;
+	return ReleaseTag;
 }
 
 // Size and version of an example in one line.
 static std::string GetExampleFacts(const FEProjectExample& Example)
 {
 	std::string Result = Example.DownloadSize != 0 ? GetSizeText(Example.DownloadSize) + "  \xC2\xB7  " : "";
-	return Result + "version " + GetExampleVersion(Example);
+	return Result + "version " + GetVersionText(Example.ReleaseTag);
 }
 
 static std::string GetExamplePlugins(const FEProjectExample& Example)
@@ -840,6 +840,119 @@ static void OpenExampleOnGitHub(const FEProjectExample& Example)
 	const HINSTANCE Result = ShellExecuteA(nullptr, "open", URL.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 	if (reinterpret_cast<INT_PTR>(Result) <= 32)
 		LOG.Add("FEProjectManager: Failed to open \"" + URL + "\"", "FE_EDITOR", FE_LOG_WARNING);
+}
+
+// Button or state of an example: download, progress with cancel, open of the downloaded project.
+void FEProjectManager::DisplayExampleAction(const FEProjectExample& Example, const ImVec2 Min, const ImVec2 Size, const bool bAccent)
+{
+	const bool bCanClick = !IsCoveredByWindow();
+	const ListButtonKind MainKind = bAccent ? ListButtonKind::Accent : ListButtonKind::Normal;
+	const ImVec2 Max = ImVec2(Min.x + Size.x, Min.y + Size.y);
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	ImGui::SetCursorScreenPos(Min);
+
+	if (!Example.Problem.empty())
+	{
+		if (ListButton("Open on GitHub", Size, MainKind) && bCanClick)
+			OpenExampleOnGitHub(Example);
+
+		return;
+	}
+
+	const FEProjectExampleDownload* Download = PROJECT_EXAMPLE_BROWSER.FindDownload(Example.RepositoryName);
+	if (PROJECT_EXAMPLE_BROWSER.IsDownloading(Example.RepositoryName))
+	{
+		const bool bUnpacking = Download->State == FEProjectExampleDownloadState::Unpacking;
+		const float CancelWidth = GetListButtonWidth("Cancel", 16.0f);
+		const ImVec2 BarMax = ImVec2(bUnpacking ? Max.x : Max.x - CancelWidth - 8.0f, Max.y);
+
+		float Fraction = bUnpacking ? 1.0f : 0.0f;
+		std::string Text = "Unpacking...";
+		if (!bUnpacking && Download->TotalBytes > 0)
+		{
+			Fraction = std::min(1.0f, static_cast<float>(static_cast<double>(Download->DownloadedBytes) / static_cast<double>(Download->TotalBytes)));
+			Text = std::to_string(static_cast<int>(Fraction * 100.0f)) + "% of " + GetSizeText(Download->TotalBytes);
+		}
+		else if (!bUnpacking)
+		{
+			Text = Download->DownloadedBytes == 0 ? "Connecting..." : "Downloaded " + GetSizeText(Download->DownloadedBytes);
+		}
+
+		DrawList->AddRectFilled(Min, BarMax, FEEditorStyle::Button, 4.0f);
+		if (Fraction > 0.0f)
+			DrawList->AddRectFilled(Min, ImVec2(Min.x + (BarMax.x - Min.x) * Fraction, BarMax.y), FEEditorStyle::AccentMuted, 4.0f);
+
+		DrawList->AddRect(Min, BarMax, FEEditorStyle::ButtonBorder, 4.0f);
+		DrawListText(GetListFont(), 13.0f, ImVec2(Min.x + (BarMax.x - Min.x - GetTextWidth(GetListFont(), 13.0f, Text)) / 2.0f, Min.y + (Size.y - 13.0f) / 2.0f), FEEditorStyle::Text, Text);
+		if (bUnpacking)
+			return;
+
+		ImGui::SetCursorScreenPos(ImVec2(Max.x - CancelWidth, Min.y));
+		if (ListButton("Cancel", ImVec2(CancelWidth, Size.y)) && bCanClick)
+			PROJECT_EXAMPLE_BROWSER.CancelDownload(Example.RepositoryName);
+
+		return;
+	}
+
+	FEProjectInfo* Project = GetProjectOfExample(Example.RepositoryName, Example.ReleaseTag);
+	if (Project != nullptr)
+	{
+		if (bAccent)
+		{
+			if (ListButton("Open Project", Size, ListButtonKind::Accent) && bCanClick)
+				DeferredAction = [this, Project]() { OpenProjectFromList(Project); };
+
+			return;
+		}
+
+		const float OpenWidth = GetListButtonWidth("Open", 24.0f);
+		DrawListText(GetListFont(), 13.0f, ImVec2(Min.x, Min.y + (Size.y - 13.0f) / 2.0f), FEEditorStyle::Success, "In your projects");
+		ImGui::SetCursorScreenPos(ImVec2(Max.x - OpenWidth, Min.y));
+		if (ListButton("Open", ImVec2(OpenWidth, Size.y)) && bCanClick)
+			DeferredAction = [this, Project]() { OpenProjectFromList(Project); };
+
+		return;
+	}
+
+	if (Download != nullptr && Download->State == FEProjectExampleDownloadState::Failed)
+	{
+		// Details panel shows the reason above its buttons, a card shows it in a tooltip.
+		if (bAccent)
+		{
+			if (ListButton("Try again", Size, ListButtonKind::Accent) && bCanClick)
+				PROJECT_EXAMPLE_BROWSER.Download(Example);
+
+			return;
+		}
+
+		const float RetryWidth = GetListButtonWidth("Try again", 16.0f);
+		DrawListText(GetListFont(), 13.0f, ImVec2(Min.x, Min.y + (Size.y - 13.0f) / 2.0f), FEEditorStyle::Danger, "Download failed");
+		if (bCanClick && ImGui::IsMouseHoveringRect(Min, ImVec2(Max.x - RetryWidth - 8.0f, Max.y)))
+		{
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));
+			ImGui::BeginTooltip();
+			ImGui::PushTextWrapPos(480.0f);
+			ImGui::TextUnformatted(Download->ErrorMessage.c_str());
+			ImGui::PopTextWrapPos();
+			ImGui::EndTooltip();
+			ImGui::PopStyleVar();
+		}
+
+		ImGui::SetCursorScreenPos(ImVec2(Max.x - RetryWidth, Min.y));
+		if (ListButton("Try again", ImVec2(RetryWidth, Size.y)) && bCanClick)
+			PROJECT_EXAMPLE_BROWSER.Download(Example);
+
+		return;
+	}
+
+	// Project of an older release stays as it is, the new release is downloaded next to it.
+	std::string Label = "Download";
+	const FEProjectInfo* OtherVersion = GetProjectOfExample(Example.RepositoryName);
+	if (OtherVersion != nullptr)
+		Label = "Download version " + GetVersionText(Example.ReleaseTag) + " (you have " + GetVersionText(OtherVersion->GetExampleVersion()) + ")";
+
+	if (ListButton(Label.c_str(), Size, MainKind) && bCanClick)
+		PROJECT_EXAMPLE_BROWSER.Download(Example);
 }
 
 std::vector<const FEProjectExample*> FEProjectManager::GetVisibleExamples()
@@ -959,9 +1072,7 @@ void FEProjectManager::DisplayExampleGridView(const std::vector<const FEProjectE
 			DrawListText(GetListFont(), 12.0f, ImVec2(ThumbnailMin.x + FactsWidth, TextY), FEEditorStyle::Warning, CutWithEllipsis(GetListFont(), 12.0f, "  \xC2\xB7  needs " + GetExamplePlugins(Example), TextWidth - FactsWidth));
 		}
 
-		ImGui::SetCursorScreenPos(ImVec2(ThumbnailMin.x, Max.y - 8.0f - ButtonHeight));
-		if (ListButton("Open on GitHub", ImVec2(TextWidth, ButtonHeight)))
-			OpenExampleOnGitHub(Example);
+		DisplayExampleAction(Example, ImVec2(ThumbnailMin.x, Max.y - 8.0f - ButtonHeight), ImVec2(TextWidth, ButtonHeight), false);
 
 		ImGui::PopID();
 	}
@@ -1010,8 +1121,31 @@ void FEProjectManager::DisplayExampleListView(const std::vector<const FEProjectE
 		const float ThumbnailWidth = floorf(ThumbnailHeight * 16.0f / 9.0f);
 		DrawExampleThumbnail(Example, ImVec2(Min.x + 12.0f, Min.y + 10.0f), ImVec2(Min.x + 12.0f + ThumbnailWidth, Max.y - 10.0f), 3.0f);
 
+		// State of the example is at the right end of its row.
+		std::string StateText;
+		ImU32 StateColor = FEEditorStyle::TextMuted;
+		const FEProjectExampleDownload* Download = PROJECT_EXAMPLE_BROWSER.FindDownload(Example.RepositoryName);
+		if (PROJECT_EXAMPLE_BROWSER.IsDownloading(Example.RepositoryName))
+		{
+			StateText = Download->State == FEProjectExampleDownloadState::Unpacking ? "Unpacking..." : "Downloading...";
+		}
+		else if (GetProjectOfExample(Example.RepositoryName, Example.ReleaseTag) != nullptr)
+		{
+			StateText = "In your projects";
+			StateColor = FEEditorStyle::Success;
+		}
+		else if (Download != nullptr && Download->State == FEProjectExampleDownloadState::Failed)
+		{
+			StateText = "Download failed";
+			StateColor = FEEditorStyle::Danger;
+		}
+
+		const float StateWidth = StateText.empty() ? 0.0f : GetTextWidth(GetListFont(), 13.0f, StateText) + 24.0f;
+		if (!StateText.empty())
+			DrawListText(GetListFont(), 13.0f, ImVec2(Max.x - StateWidth, Min.y + (RowHeight - 13.0f) / 2.0f), StateColor, StateText);
+
 		const float TextX = Min.x + 12.0f + ThumbnailWidth + 16.0f;
-		const float TextWidth = Max.x - 16.0f - TextX;
+		const float TextWidth = Max.x - 16.0f - StateWidth - TextX;
 		DrawListText(GetListBoldFont(), 14.0f, ImVec2(TextX, Min.y + 19.0f), FEEditorStyle::Text, CutWithEllipsis(GetListBoldFont(), 14.0f, Example.Name, TextWidth));
 		if (!Example.Problem.empty())
 		{
@@ -1072,7 +1206,7 @@ void FEProjectManager::DisplayExampleDetailsPanel(const FEProjectExample* Exampl
 	const std::string Repository = Example->RepositoryURL.rfind("https://", 0) == 0 ? Example->RepositoryURL.substr(8) : Example->RepositoryURL;
 	const std::pair<const char*, std::string> Facts[] = {
 		{ "Download", Example->DownloadSize != 0 ? GetSizeText(Example->DownloadSize) : std::string("Size is not known") },
-		{ "Version", GetExampleVersion(*Example) + (Example->ReleaseDate.empty() ? "" : ", released " + Example->ReleaseDate) },
+		{ "Version", GetVersionText(Example->ReleaseTag) + (Example->ReleaseDate.empty() ? "" : ", released " + Example->ReleaseDate) },
 		{ "Plugins", Plugins.empty() ? std::string("None needed") : Plugins },
 		{ "Repository", Repository }
 	};
@@ -1085,9 +1219,24 @@ void FEProjectManager::DisplayExampleDetailsPanel(const FEProjectExample* Exampl
 		Y += 26.0f;
 	}
 
-	ImGui::SetCursorScreenPos(ImVec2(X, Origin.y + Height - Padding - 48.0f));
-	if (ListButton("Open on GitHub##Details", ImVec2(ContentWidth, 48.0f), ListButtonKind::Accent) && !IsCoveredByWindow())
-		OpenExampleOnGitHub(*Example);
+	const float ActionY = Origin.y + Height - Padding - 48.0f;
+	if (Example->Problem.empty())
+	{
+		ImGui::SetCursorScreenPos(ImVec2(X, ActionY - 12.0f - 36.0f));
+		if (ListButton("Open on GitHub##Details", ImVec2(ContentWidth, 36.0f)))
+			OpenExampleOnGitHub(*Example);
+	}
+
+	const FEProjectExampleDownload* Download = PROJECT_EXAMPLE_BROWSER.FindDownload(Example->RepositoryName);
+	if (Download != nullptr && Download->State == FEProjectExampleDownloadState::Failed)
+	{
+		const float MessageHeight = GetListFont()->CalcTextSizeA(13.0f, FLT_MAX, ContentWidth, Download->ErrorMessage.c_str()).y;
+		DrawListText(GetListFont(), 13.0f, ImVec2(X, ActionY - 12.0f - 36.0f - 12.0f - MessageHeight), FEEditorStyle::Danger, Download->ErrorMessage, ContentWidth);
+	}
+
+	ImGui::PushID("Details");
+	DisplayExampleAction(*Example, ImVec2(X, ActionY), ImVec2(ContentWidth, 48.0f), true);
+	ImGui::PopID();
 }
 
 void FEProjectManager::DisplayBottomBar(const ImVec2 Origin, const float Width, const float Height)
@@ -1110,7 +1259,10 @@ void FEProjectManager::DisplayBottomBar(const ImVec2 Origin, const float Width, 
 
 	// Other buttons are for projects of the list.
 	if (bExamplesTab)
+	{
+		DrawListText(GetListFont(), 13.0f, ImVec2(Origin.x + Padding, BarY + 33.0f), FEEditorStyle::TextMuted, "Examples are downloaded to " + CutPathWithEllipsis(GetListFont(), 13.0f, GetDefaultProjectsFolder(), Width * 0.5f));
 		return;
+	}
 
 	// In the list view project is opened with the button of details panel.
 	float X = Origin.x + Padding;
@@ -1395,6 +1547,8 @@ void FEProjectManager::DisplayOpeningMessage(const ImVec2 Origin, const float Wi
 
 void FEProjectManager::DisplayProjectSelection()
 {
+	PROJECT_EXAMPLE_BROWSER.Update();
+
 	const std::vector<FEProjectInfo*> Projects = GetVisibleProjects();
 	if (!IsInProjectList(Selected))
 		Selected = Projects.empty() ? nullptr : Projects[0];

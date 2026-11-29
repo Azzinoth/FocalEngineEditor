@@ -82,6 +82,16 @@ void FEProjectInfo::ReleaseThumbnail()
 	bThumbnailLoaded = false;
 }
 
+const std::string& FEProjectInfo::GetExampleRepository() const
+{
+	return ExampleRepository;
+}
+
+const std::string& FEProjectInfo::GetExampleVersion() const
+{
+	return ExampleVersion;
+}
+
 void FEProjectInfo::SetFolder(const std::string& NewValue)
 {
 	ReleaseThumbnail();

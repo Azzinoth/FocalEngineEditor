@@ -58,6 +58,8 @@ void FEProjectManager::LoadProjectList()
 				NewProject->Name = ProjectData["Name"].asString();
 				NewProject->LastOpenedTime = ProjectData["LastOpened"].asUInt64();
 				NewProject->AddedTime = ProjectData["Added"].asUInt64();
+				NewProject->ExampleRepository = ProjectData["ExampleRepository"].asString();
+				NewProject->ExampleVersion = ProjectData["ExampleVersion"].asString();
 				NewProject->Refresh();
 				List.push_back(NewProject);
 			}
@@ -91,6 +93,12 @@ void FEProjectManager::SaveProjectList()
 		ProjectData["Name"] = List[i]->Name;
 		ProjectData["LastOpened"] = static_cast<Json::UInt64>(List[i]->LastOpenedTime);
 		ProjectData["Added"] = static_cast<Json::UInt64>(List[i]->AddedTime);
+		if (!List[i]->ExampleRepository.empty())
+		{
+			ProjectData["ExampleRepository"] = List[i]->ExampleRepository;
+			ProjectData["ExampleVersion"] = List[i]->ExampleVersion;
+		}
+
 		ProjectsData.append(ProjectData);
 	}
 	Root["Projects"] = ProjectsData;
@@ -214,6 +222,27 @@ int FEProjectManager::AddProjectsFromFolderToList(const std::string& Folder)
 	}
 
 	return Result;
+}
+
+FEProjectInfo* FEProjectManager::GetProjectOfExample(const std::string& Repository, const std::string& Version)
+{
+	for (size_t i = 0; i < List.size(); i++)
+	{
+		if (!List[i]->bMissing && List[i]->ExampleRepository == Repository && (Version.empty() || List[i]->ExampleVersion == Version))
+			return List[i];
+	}
+
+	return nullptr;
+}
+
+void FEProjectManager::SetProjectExample(FEProjectInfo* Project, const std::string& Repository, const std::string& Version)
+{
+	if (!IsInProjectList(Project))
+		return;
+
+	Project->ExampleRepository = Repository;
+	Project->ExampleVersion = Version;
+	SaveProjectList();
 }
 
 bool FEProjectManager::CanBeRemovedFromProjectList(const FEProjectInfo* Project) const

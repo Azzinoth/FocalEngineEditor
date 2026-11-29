@@ -152,6 +152,13 @@ public:
 	using RequestCallback = std::function<void(int StatusCode, const std::string& Body, const std::string& RequestErrorMessage)>;
 	// With DownloadFilePath response is saved to that file and Body is empty.
 	void SendGetRequest(const std::string& URL, bool bGitHubAPI, RequestCallback OnFinished, const std::string& DownloadFilePath = "");
+	using DownloadProgressCallback = std::function<void(uint64_t DownloadedBytes, uint64_t TotalBytes)>;
+	// Gets empty text if file was downloaded.
+	using DownloadFinishedCallback = std::function<void(const std::string& DownloadErrorMessage)>;
+	// Download has no time limit. Returns ID for CancelRequest, 0 if CurlPlugin is not loaded.
+	uint64_t DownloadFile(const std::string& URL, const std::string& FilePath, DownloadProgressCallback OnProgress, DownloadFinishedCallback OnFinished);
+	// Callbacks of the request are not called after that.
+	void CancelRequest(uint64_t RequestID);
 	static bool ParseJson(const std::string& Text, Json::Value& OutRoot);
 	static std::string GetJsonString(const Json::Value& Object, const char* Key);
 

@@ -535,10 +535,51 @@ void FEPluginBrowser::Install(const std::vector<std::string>& PluginNames)
 		DownloadArchive(i);
 }
 
-void FEPluginBrowser::DownloadArchive(const size_t TaskIndex)
+uint64_t FEPluginBrowser::DownloadFile(const std::string& URL, const std::string& FilePath, DownloadProgressCallback OnProgress, DownloadFinishedCallback OnFinished)
 {
 	CurlPluginInterface* CurlPlugin = GetCurlPlugin();
 	if (CurlPlugin == nullptr)
+	{
+		OnFinished("CurlPlugin is not loaded");
+		return 0;
+	}
+
+#ifdef FE_CURL_PLUGIN_INTERFACE_AVAILABLE
+	CurlPluginInterface::Request NewRequest;
+	NewRequest.URL = URL;
+	NewRequest.UserAgent = "FocalEngineEditor";
+	NewRequest.DownloadFilePath = FilePath;
+	NewRequest.OnProgress = [OnProgress](const uint64_t DownloadedBytes, const uint64_t TotalBytesToDownload, uint64_t, uint64_t) {
+		OnProgress(DownloadedBytes, TotalBytesToDownload);
+	};
+
+	return CurlPlugin->SendRequest(NewRequest, [URL, OnFinished](const CurlPluginInterface::Response& Result) {
+		if (Result.IsSuccessful())
+		{
+			OnFinished("");
+			return;
+		}
+
+		const std::string Reason = Result.bTransferSucceeded ? "HTTP status " + std::to_string(Result.StatusCode) : Result.ErrorMessage;
+		OnFinished("Could not download " + URL + ": " + Reason);
+	});
+#else
+	return 0;
+#endif
+}
+
+void FEPluginBrowser::CancelRequest(const uint64_t RequestID)
+{
+#ifdef FE_CURL_PLUGIN_INTERFACE_AVAILABLE
+	CurlPluginInterface* CurlPlugin = GetCurlPlugin();
+	if (CurlPlugin != nullptr && RequestID != 0)
+		CurlPlugin->CancelRequest(RequestID);
+#endif
+}
+
+void FEPluginBrowser::DownloadArchive(const size_t TaskIndex)
+{
+	if (GetCurlPlugin() == nullptr)
 	{
 		FailInstall(TaskIndex, "CurlPlugin is not loaded");
 		return;
@@ -548,36 +589,27 @@ void FEPluginBrowser::DownloadArchive(const size_t TaskIndex)
 	DeleteArchive(Task);
 	Task.State = FEPluginInstallState::Downloading;
 
-#ifdef FE_CURL_PLUGIN_INTERFACE_AVAILABLE
 	const uint64_t CurrentInstall = InstallNumber;
-	CurlPluginInterface::Request NewRequest;
-	NewRequest.URL = Task.ArchiveURL;
-	NewRequest.UserAgent = "FocalEngineEditor";
-	NewRequest.DownloadFilePath = Task.ArchivePath;
-	NewRequest.OnProgress = [this, CurrentInstall, TaskIndex](const uint64_t DownloadedBytes, const uint64_t TotalBytesToDownload, uint64_t, uint64_t) {
+	Task.RequestID = DownloadFile(Task.ArchiveURL, Task.ArchivePath, [this, CurrentInstall, TaskIndex](const uint64_t DownloadedBytes, const uint64_t TotalBytes) {
 		if (CurrentInstall != InstallNumber)
 			return;
 
 		InstallTasks[TaskIndex].DownloadedBytes = DownloadedBytes;
-		if (TotalBytesToDownload > 0)
-			InstallTasks[TaskIndex].TotalBytes = TotalBytesToDownload;
-	};
-
-	Task.RequestID = CurlPlugin->SendRequest(NewRequest, [this, CurrentInstall, TaskIndex](const CurlPluginInterface::Response& Result) {
+		if (TotalBytes > 0)
+			InstallTasks[TaskIndex].TotalBytes = TotalBytes;
+	}, [this, CurrentInstall, TaskIndex](const std::string& DownloadErrorMessage) {
 		if (CurrentInstall != InstallNumber)
 			return;
 
 		InstallTasks[TaskIndex].RequestID = 0;
-		if (!Result.IsSuccessful())
+		if (!DownloadErrorMessage.empty())
 		{
-			const std::string Reason = Result.bTransferSucceeded ? "HTTP status " + std::to_string(Result.StatusCode) : Result.ErrorMessage;
-			FailInstall(TaskIndex, "Could not download " + InstallTasks[TaskIndex].ArchiveURL + ": " + Reason);
+			FailInstall(TaskIndex, DownloadErrorMessage);
 			return;
 		}
 
 		CheckArchive(TaskIndex);
 	});
-#endif
 }
 
 struct FEArchiveReadResult
@@ -710,17 +742,13 @@ void FEPluginBrowser::InstallPlugin(const size_t TaskIndex)
 
 void FEPluginBrowser::FailInstall(const size_t TaskIndex, const std::string& Message)
 {
-	CurlPluginInterface* CurlPlugin = GetCurlPlugin();
 	for (size_t i = 0; i < InstallTasks.size(); i++)
 	{
 		FEPluginInstallTask& Task = InstallTasks[i];
 		if (Task.State == FEPluginInstallState::Installed || Task.State == FEPluginInstallState::Failed)
 			continue;
 
-#ifdef FE_CURL_PLUGIN_INTERFACE_AVAILABLE
-		if (CurlPlugin != nullptr && Task.RequestID != 0)
-			CurlPlugin->CancelRequest(Task.RequestID);
-#endif
+		CancelRequest(Task.RequestID);
 		Task.RequestID = 0;
 		Task.State = FEPluginInstallState::Failed;
 		Task.ErrorMessage = i == TaskIndex ? Message : "Not installed, because " + InstallTasks[TaskIndex].PluginName + " could not be installed";
