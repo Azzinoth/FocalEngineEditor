@@ -2,6 +2,7 @@
 
 #include "../FocalEngine/FEngine.h"
 #include "../Network/FEDownloadManager.h"
+#include "../Network/FEGitHubRepositoryList.h"
 using namespace FocalEngine;
 
 struct FEPluginBrowserEntry
@@ -56,40 +57,15 @@ struct FEPluginInstallTask
 	std::string ErrorMessage;
 };
 
-// Lists plugins that are published as GitHub releases, requests are sent through CurlPlugin.
+// Lists plugins that are published as GitHub releases and installs them.
 class FEPluginBrowser
 {
 	SINGLETON_PRIVATE_PART(FEPluginBrowser)
 
-	std::string Owner = "Azzinoth";
-	std::vector<std::string> RequiredTopics = { "focal-engine", "plugin" };
-
-	enum class FEPluginBrowserState
-	{
-		NotLoaded,
-		Loading,
-		Loaded,
-		Failed
-	};
-
-	FEPluginBrowserState State = FEPluginBrowserState::NotLoaded;
-	std::string ErrorMessage;
+	FEGitHubRepositoryList RepositoryList = FEGitHubRepositoryList("Azzinoth", { "focal-engine", "plugin" });
 	std::vector<FEPluginBrowserEntry> Entries;
-	uint64_t LastLoadTime = 0;
-
-	// Responses of the current refresh are ignored after next refresh started.
-	uint64_t RefreshNumber = 0;
-	size_t ActiveRequestCount = 0;
-	std::vector<FEPluginBrowserEntry> EntriesBeingLoaded;
-	// Entries without release are removed when refresh is finished.
-	std::vector<bool> EntryHasRelease;
-
-	void RequestRepositoryPage(int Page);
-	void RequestLatestReleases();
-	void RequestManifest(size_t EntryIndex);
-	void OnRequestFinished();
-	void FinishRefresh();
-	void FailRefresh(const std::string& Message);
+	// Entries are made of repositories of the list each time it is loaded.
+	void UpdateEntries();
 
 	// Callbacks of the current install are ignored after it failed or was canceled.
 	uint64_t InstallNumber = 0;
@@ -110,20 +86,13 @@ public:
 
 	// Plugins are public repositories of owner that have all required topics and a release.
 	void SetSource(const std::string& NewOwner, const std::vector<std::string>& NewRequiredTopics);
-	std::string GetOwner() const;
-	std::vector<std::string> GetRequiredTopics() const;
+	// It has owner and topics, and tells if the list is being loaded or could not be loaded.
+	// List of the last successful refresh is kept when the next one fails.
+	const FEGitHubRepositoryList& GetRepositoryList() const;
 
 	// Browser needs CurlPlugin, it is installed when editor is configured.
 	bool IsAvailable();
 	void Refresh();
-
-	bool WasRefreshed() const;
-	bool IsLoading() const;
-	// List of the last successful refresh is kept when the next one fails.
-	bool HasFailed() const;
-	std::string GetErrorMessage() const;
-	// Seconds since epoch, 0 if list was never loaded.
-	uint64_t GetLastLoadTime() const;
 
 	const std::vector<FEPluginBrowserEntry>& GetEntries() const;
 	const FEPluginBrowserEntry* FindEntry(const FEUUID& PluginID) const;
@@ -145,13 +114,6 @@ public:
 	const std::vector<std::string>& GetInstalledPluginNames() const;
 
 	static bool IsSameEngineCommit(const std::string& PluginEngineCommit);
-
-	// Other lists of GitHub repositories of the editor send their requests with these.
-	using RequestCallback = std::function<void(int StatusCode, const std::string& Body, const std::string& RequestErrorMessage)>;
-	// With DownloadFilePath response is saved to that file and Body is empty.
-	void SendGetRequest(const std::string& URL, bool bGitHubAPI, RequestCallback OnFinished, const std::string& DownloadFilePath = "");
-	static bool ParseJson(const std::string& Text, Json::Value& OutRoot);
-	static std::string GetJsonString(const Json::Value& Object, const char* Key);
 
 	// Compares dot separated numbers, "v" before them is ignored, returns negative, zero or positive value like strcmp.
 	static int CompareVersions(const std::string& First, const std::string& Second);

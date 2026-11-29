@@ -1,5 +1,4 @@
 #include "FEPluginBrowser.h"
-#include "../Network/FECurlPlugin.h"
 #include "../FocalEngine/SubSystems/FileSystem/FEZipArchive.h"
 using namespace FocalEngine;
 
@@ -11,22 +10,6 @@ FEPluginBrowser::~FEPluginBrowser()
 {
 }
 
-bool FEPluginBrowser::ParseJson(const std::string& Text, Json::Value& OutRoot)
-{
-	Json::CharReaderBuilder Builder;
-	std::unique_ptr<Json::CharReader> Reader(Builder.newCharReader());
-	std::string Errors;
-	return Reader->parse(Text.data(), Text.data() + Text.size(), &OutRoot, &Errors);
-}
-
-std::string FEPluginBrowser::GetJsonString(const Json::Value& Object, const char* Key)
-{
-	if (!Object.isObject() || !Object[Key].isString())
-		return "";
-
-	return Object[Key].asString();
-}
-
 static std::string GetVersionFromTag(const std::string& Tag)
 {
 	if (!Tag.empty() && (Tag[0] == 'v' || Tag[0] == 'V'))
@@ -35,330 +18,82 @@ static std::string GetVersionFromTag(const std::string& Tag)
 	return Tag;
 }
 
-static std::string ToLower(std::string Text)
-{
-	std::transform(Text.begin(), Text.end(), Text.begin(), [](unsigned char Character) { return static_cast<char>(std::tolower(Character)); });
-	return Text;
-}
-
 void FEPluginBrowser::SetSource(const std::string& NewOwner, const std::vector<std::string>& NewRequiredTopics)
 {
-	Owner = NewOwner;
-	RequiredTopics = NewRequiredTopics;
+	RepositoryList.SetSource(NewOwner, NewRequiredTopics);
 }
 
-std::string FEPluginBrowser::GetOwner() const
+const FEGitHubRepositoryList& FEPluginBrowser::GetRepositoryList() const
 {
-	return Owner;
-}
-
-std::vector<std::string> FEPluginBrowser::GetRequiredTopics() const
-{
-	return RequiredTopics;
+	return RepositoryList;
 }
 
 bool FEPluginBrowser::IsAvailable()
 {
-	return GetCurlPlugin() != nullptr;
-}
-
-void FEPluginBrowser::SendGetRequest(const std::string& URL, const bool bGitHubAPI, RequestCallback OnFinished, const std::string& DownloadFilePath)
-{
-	CurlPluginInterface* CurlPlugin = GetCurlPlugin();
-	if (CurlPlugin == nullptr)
-	{
-		OnFinished(0, "", "CurlPlugin is not loaded");
-		return;
-	}
-
-#ifdef FE_CURL_PLUGIN_INTERFACE_AVAILABLE
-	CurlPluginInterface::Request NewRequest;
-	NewRequest.URL = URL;
-	NewRequest.UserAgent = "FocalEngineEditor";
-	NewRequest.TimeoutInSeconds = 30.0;
-	NewRequest.DownloadFilePath = DownloadFilePath;
-	if (bGitHubAPI)
-	{
-		NewRequest.Headers.push_back({ "Accept", "application/vnd.github+json" });
-		NewRequest.Headers.push_back({ "X-GitHub-Api-Version", "2022-11-28" });
-	}
-
-	CurlPlugin->SendRequest(NewRequest, [URL, OnFinished](const CurlPluginInterface::Response& Result) {
-		if (!Result.bTransferSucceeded)
-		{
-			OnFinished(0, "", Result.ErrorMessage.empty() ? "Request to " + URL + " failed" : Result.ErrorMessage);
-			return;
-		}
-
-		if (Result.StatusCode == 200)
-		{
-			OnFinished(200, Result.Body, "");
-			return;
-		}
-
-		if ((Result.StatusCode == 403 || Result.StatusCode == 429) && Result.GetHeaderValue("X-RateLimit-Remaining") == "0")
-		{
-			// Header has time in seconds since epoch when limit is reset, wait time is rounded up to minutes.
-			const uint64_t ResetTime = std::strtoull(Result.GetHeaderValue("X-RateLimit-Reset").c_str(), nullptr, 10);
-			const uint64_t CurrentTime = TIME.GetTimeStamp(FE_TIME_RESOLUTION_SECONDS);
-			std::string WaitText = "later";
-			if (ResetTime > CurrentTime)
-				WaitText = "in " + TIME.TimeToFormattedString((ResetTime - CurrentTime + 59) / 60 * 60, FE_TIME_RESOLUTION_SECONDS);
-
-			OnFinished(Result.StatusCode, "", "GitHub request limit is reached, try again " + WaitText);
-			return;
-		}
-
-		OnFinished(Result.StatusCode, Result.Body, "Request to " + URL + " failed with HTTP status " + std::to_string(Result.StatusCode));
-	});
-#endif
+	return GITHUB_CLIENT.IsAvailable();
 }
 
 void FEPluginBrowser::Refresh()
 {
-	if (State == FEPluginBrowserState::Loading)
-		return;
-
-	RefreshNumber++;
-	ErrorMessage.clear();
-	EntriesBeingLoaded.clear();
-	EntryHasRelease.clear();
-	ActiveRequestCount = 0;
-
-	if (GetCurlPlugin() == nullptr)
-	{
-		FailRefresh("CurlPlugin is not loaded");
-		return;
-	}
-
-	State = FEPluginBrowserState::Loading;
-	RequestRepositoryPage(1);
+	RepositoryList.Refresh([this]() { UpdateEntries(); });
 }
 
-void FEPluginBrowser::RequestRepositoryPage(const int Page)
+void FEPluginBrowser::UpdateEntries()
 {
-	const uint64_t CurrentRefresh = RefreshNumber;
-	const std::string URL = "https://api.github.com/users/" + Owner + "/repos?per_page=100&page=" + std::to_string(Page);
-	SendGetRequest(URL, true, [this, CurrentRefresh, Page](const int StatusCode, const std::string& Body, const std::string& RequestErrorMessage) {
-		if (CurrentRefresh != RefreshNumber)
-			return;
-
-		if (!RequestErrorMessage.empty())
+	Entries.clear();
+	for (const FEGitHubRepository& Repository : RepositoryList.GetRepositories())
+	{
+		FEPluginBrowserEntry NewEntry;
+		NewEntry.RepositoryName = Repository.Name;
+		NewEntry.RepositoryURL = Repository.URL;
+		NewEntry.RepositoryDescription = Repository.Description;
+		NewEntry.ReleaseTag = Repository.ReleaseTag;
+		NewEntry.ReleaseURL = Repository.ReleaseURL;
+		NewEntry.ReleaseNotes = Repository.ReleaseNotes;
+		NewEntry.ReleaseDate = Repository.ReleaseDate;
+		NewEntry.Problem = Repository.Problem;
+		if (!Repository.Problem.empty())
 		{
-			FailRefresh(StatusCode == 404 ? "GitHub user \"" + Owner + "\" was not found" : RequestErrorMessage);
-			return;
+			Entries.push_back(NewEntry);
+			continue;
 		}
 
-		Json::Value Root;
-		if (!ParseJson(Body, Root) || !Root.isArray())
+		const std::string ExpectedArchiveName = Repository.Name + "_" + GetVersionFromTag(Repository.ReleaseTag) + ".zip";
+		for (const FEGitHubReleaseAsset& Asset : Repository.ReleaseAssets)
 		{
-			FailRefresh("Could not read list of repositories of \"" + Owner + "\"");
-			return;
-		}
-
-		for (const Json::Value& Repository : Root)
-		{
-			if (!Repository.isObject() || (Repository["fork"].isBool() && Repository["fork"].asBool()))
+			if (Asset.Name != ExpectedArchiveName)
 				continue;
 
-			bool bHasAllTopics = true;
-			for (const std::string& RequiredTopic : RequiredTopics)
-			{
-				bool bHasTopic = false;
-				for (const Json::Value& Topic : Repository["topics"])
-				{
-					if (Topic.isString() && Topic.asString() == RequiredTopic)
-						bHasTopic = true;
-				}
-
-				if (!bHasTopic)
-					bHasAllTopics = false;
-			}
-
-			FEPluginBrowserEntry NewEntry;
-			NewEntry.RepositoryName = GetJsonString(Repository, "name");
-			NewEntry.RepositoryURL = GetJsonString(Repository, "html_url");
-			NewEntry.RepositoryDescription = GetJsonString(Repository, "description");
-			if (bHasAllTopics && !NewEntry.RepositoryName.empty())
-				EntriesBeingLoaded.push_back(NewEntry);
+			NewEntry.ArchiveName = Asset.Name;
+			NewEntry.ArchiveURL = Asset.URL;
+			NewEntry.ArchiveSize = Asset.Size;
 		}
 
-		if (Root.size() == 100)
+		if (NewEntry.ArchiveName.empty())
+			NewEntry.Problem = "Release " + Repository.ReleaseTag + " has no " + ExpectedArchiveName;
+
+		const std::string ManifestName = Repository.Name + ".json";
+		std::string ManifestProblem = Repository.ManifestProblem;
+		if (ManifestProblem.empty() && !Repository.ReleaseTag.empty())
 		{
-			RequestRepositoryPage(Page + 1);
-		}
-		else
-		{
-			RequestLatestReleases();
-		}
-	});
-}
-
-void FEPluginBrowser::RequestLatestReleases()
-{
-	EntryHasRelease.assign(EntriesBeingLoaded.size(), false);
-	const uint64_t CurrentRefresh = RefreshNumber;
-
-	// Held until all requests are sent, so refresh is not finished by a request that fails right away.
-	ActiveRequestCount++;
-	for (size_t i = 0; i < EntriesBeingLoaded.size(); i++)
-	{
-		const std::string URL = "https://api.github.com/repos/" + Owner + "/" + EntriesBeingLoaded[i].RepositoryName + "/releases/latest";
-		ActiveRequestCount++;
-		SendGetRequest(URL, true, [this, CurrentRefresh, i](const int StatusCode, const std::string& Body, const std::string& RequestErrorMessage) {
-			if (CurrentRefresh != RefreshNumber)
-				return;
-
-			// Repository without release is not listed.
-			if (StatusCode == 404)
+			if (!PLUGIN_MANAGER.ParseManifestText(Repository.ManifestText, NewEntry.Manifest))
 			{
-				OnRequestFinished();
-				return;
-			}
-
-			EntryHasRelease[i] = true;
-			FEPluginBrowserEntry& Entry = EntriesBeingLoaded[i];
-			Json::Value Root;
-			if (!RequestErrorMessage.empty())
-			{
-				Entry.Problem = "Could not read latest release: " + RequestErrorMessage;
-			}
-			else if (!ParseJson(Body, Root) || !Root.isObject())
-			{
-				Entry.Problem = "Could not read latest release";
+				ManifestProblem = ManifestName + " in repository is not a valid plugin manifest";
 			}
 			else
 			{
-				Entry.ReleaseTag = GetJsonString(Root, "tag_name");
-				Entry.ReleaseURL = GetJsonString(Root, "html_url");
-				Entry.ReleaseNotes = GetJsonString(Root, "body");
-				Entry.ReleaseNotes.erase(std::remove(Entry.ReleaseNotes.begin(), Entry.ReleaseNotes.end(), '\r'), Entry.ReleaseNotes.end());
-				Entry.ReleaseDate = GetJsonString(Root, "published_at").substr(0, 10);
-
-				const std::string ExpectedArchiveName = Entry.RepositoryName + "_" + GetVersionFromTag(Entry.ReleaseTag) + ".zip";
-				for (const Json::Value& Asset : Root["assets"])
-				{
-					if (GetJsonString(Asset, "name") != ExpectedArchiveName)
-						continue;
-
-					Entry.ArchiveName = ExpectedArchiveName;
-					Entry.ArchiveURL = GetJsonString(Asset, "browser_download_url");
-					Entry.ArchiveSize = Asset["size"].isIntegral() ? Asset["size"].asUInt64() : 0;
-				}
-
-				if (Entry.ArchiveName.empty())
-					Entry.Problem = "Release " + Entry.ReleaseTag + " has no " + ExpectedArchiveName;
-
-				RequestManifest(i);
+				NewEntry.bManifestLoaded = true;
+				if (NewEntry.Manifest.Version != GetVersionFromTag(Repository.ReleaseTag))
+					ManifestProblem = ManifestName + " has version " + NewEntry.Manifest.Version + ", but release is " + Repository.ReleaseTag;
 			}
+		}
 
-			OnRequestFinished();
-		});
+		// Problem of the release is shown before problem of the manifest.
+		if (NewEntry.Problem.empty())
+			NewEntry.Problem = ManifestProblem;
+
+		Entries.push_back(NewEntry);
 	}
-
-	OnRequestFinished();
-}
-
-void FEPluginBrowser::RequestManifest(const size_t EntryIndex)
-{
-	const FEPluginBrowserEntry& Entry = EntriesBeingLoaded[EntryIndex];
-	if (Entry.ReleaseTag.empty())
-		return;
-
-	const uint64_t CurrentRefresh = RefreshNumber;
-	const std::string URL = "https://raw.githubusercontent.com/" + Owner + "/" + Entry.RepositoryName + "/" + Entry.ReleaseTag + "/" + Entry.RepositoryName + ".json";
-	ActiveRequestCount++;
-	SendGetRequest(URL, false, [this, CurrentRefresh, EntryIndex](const int StatusCode, const std::string& Body, const std::string& RequestErrorMessage) {
-		if (CurrentRefresh != RefreshNumber)
-			return;
-
-		FEPluginBrowserEntry& Entry = EntriesBeingLoaded[EntryIndex];
-		const std::string ManifestName = Entry.RepositoryName + ".json";
-		std::string ManifestProblem;
-		if (!RequestErrorMessage.empty())
-		{
-			ManifestProblem = StatusCode == 404 ? ManifestName + " was not found in repository at " + Entry.ReleaseTag : "Could not read " + ManifestName + ": " + RequestErrorMessage;
-		}
-		else if (!PLUGIN_MANAGER.ParseManifestText(Body, Entry.Manifest))
-		{
-			ManifestProblem = ManifestName + " in repository is not a valid plugin manifest";
-		}
-		else
-		{
-			Entry.bManifestLoaded = true;
-			if (Entry.Manifest.Version != GetVersionFromTag(Entry.ReleaseTag))
-				ManifestProblem = ManifestName + " has version " + Entry.Manifest.Version + ", but release is " + Entry.ReleaseTag;
-		}
-
-		if (Entry.Problem.empty())
-			Entry.Problem = ManifestProblem;
-
-		OnRequestFinished();
-	});
-}
-
-void FEPluginBrowser::OnRequestFinished()
-{
-	if (ActiveRequestCount > 0)
-		ActiveRequestCount--;
-
-	if (ActiveRequestCount == 0)
-		FinishRefresh();
-}
-
-void FEPluginBrowser::FinishRefresh()
-{
-	Entries.clear();
-	for (size_t i = 0; i < EntriesBeingLoaded.size(); i++)
-	{
-		if (EntryHasRelease[i])
-			Entries.push_back(EntriesBeingLoaded[i]);
-	}
-
-	std::sort(Entries.begin(), Entries.end(), [](const FEPluginBrowserEntry& First, const FEPluginBrowserEntry& Second) {
-		return ToLower(First.RepositoryName) < ToLower(Second.RepositoryName);
-	});
-
-	EntriesBeingLoaded.clear();
-	EntryHasRelease.clear();
-	State = FEPluginBrowserState::Loaded;
-	LastLoadTime = TIME.GetTimeStamp(FE_TIME_RESOLUTION_SECONDS);
-}
-
-void FEPluginBrowser::FailRefresh(const std::string& Message)
-{
-	RefreshNumber++;
-	EntriesBeingLoaded.clear();
-	EntryHasRelease.clear();
-	ActiveRequestCount = 0;
-	State = FEPluginBrowserState::Failed;
-	ErrorMessage = Message;
-	LOG.Add("FEPluginBrowser::Refresh: " + Message, "FE_EDITOR", FE_LOG_WARNING);
-}
-
-bool FEPluginBrowser::WasRefreshed() const
-{
-	return State != FEPluginBrowserState::NotLoaded;
-}
-
-bool FEPluginBrowser::IsLoading() const
-{
-	return State == FEPluginBrowserState::Loading;
-}
-
-bool FEPluginBrowser::HasFailed() const
-{
-	return State == FEPluginBrowserState::Failed;
-}
-
-std::string FEPluginBrowser::GetErrorMessage() const
-{
-	return ErrorMessage;
-}
-
-uint64_t FEPluginBrowser::GetLastLoadTime() const
-{
-	return LastLoadTime;
 }
 
 const std::vector<FEPluginBrowserEntry>& FEPluginBrowser::GetEntries() const

@@ -2,6 +2,7 @@
 
 #include "../FocalEngine/FEngine.h"
 #include "../Network/FEDownloadManager.h"
+#include "../Network/FEGitHubRepositoryList.h"
 using namespace FocalEngine;
 
 struct FEProjectExample
@@ -63,36 +64,11 @@ class FEProjectExampleBrowser
 {
 	SINGLETON_PRIVATE_PART(FEProjectExampleBrowser)
 
-	std::string Owner = "Azzinoth";
-	std::vector<std::string> RequiredTopics = { "focal-engine", "project" };
-
-	enum class FEProjectExampleBrowserState
-	{
-		NotLoaded,
-		Loading,
-		Loaded,
-		Failed
-	};
-
-	FEProjectExampleBrowserState State = FEProjectExampleBrowserState::NotLoaded;
-	std::string ErrorMessage;
+	FEGitHubRepositoryList RepositoryList = FEGitHubRepositoryList("Azzinoth", { "focal-engine", "project" });
 	std::vector<FEProjectExample> Examples;
-	uint64_t LastLoadTime = 0;
-
-	// Responses of the current refresh are ignored after next refresh started.
-	uint64_t RefreshNumber = 0;
-	size_t ActiveRequestCount = 0;
-	std::vector<FEProjectExample> ExamplesBeingLoaded;
-	// Repositories without release are removed when refresh is finished.
-	std::vector<bool> ExampleHasRelease;
-
-	void RequestRepositoryPage(int Page);
-	void RequestLatestReleases();
-	void RequestManifest(size_t ExampleIndex);
 	bool bThumbnailsRequested = false;
-	void OnRequestFinished();
-	void FinishRefresh();
-	void FailRefresh(const std::string& Message);
+	// Examples are made of repositories of the list each time it is loaded.
+	void UpdateExamples();
 
 	// One download for a repository.
 	std::map<std::string, FEProjectExampleDownload> Downloads;
@@ -106,20 +82,13 @@ public:
 	SINGLETON_PUBLIC_PART(FEProjectExampleBrowser)
 
 	// Examples are public repositories of owner that have all required topics and a release.
-	std::string GetOwner() const;
-	std::vector<std::string> GetRequiredTopics() const;
+	// It has owner and topics, and tells if the list is being loaded or could not be loaded.
+	// List of the last successful refresh is kept when the next one fails.
+	const FEGitHubRepositoryList& GetRepositoryList() const;
 
 	// Browser needs CurlPlugin, it is installed when editor is configured.
 	bool IsAvailable();
 	void Refresh();
-
-	bool WasRefreshed() const;
-	bool IsLoading() const;
-	// List of the last successful refresh is kept when the next one fails.
-	bool HasFailed() const;
-	std::string GetErrorMessage() const;
-	// Seconds since epoch, 0 if list was never loaded.
-	uint64_t GetLastLoadTime() const;
 
 	const std::vector<FEProjectExample>& GetExamples() const;
 	// Thumbnails are needed only by the project list. They are requested once after a refresh and once after they were released.

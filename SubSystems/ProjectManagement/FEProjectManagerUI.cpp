@@ -486,11 +486,11 @@ void FEProjectManager::DisplayTopBar(const ImVec2 Origin, const float Width)
 	{
 		const size_t ExampleCount = PROJECT_EXAMPLE_BROWSER.GetExamples().size();
 		CountText = ExampleCount == 1 ? "1 example" : std::to_string(ExampleCount) + " examples";
-		if (PROJECT_EXAMPLE_BROWSER.IsLoading())
+		if (PROJECT_EXAMPLE_BROWSER.GetRepositoryList().IsLoading())
 		{
 			CountText = "Loading...";
 		}
-		else if (PROJECT_EXAMPLE_BROWSER.HasFailed() && ExampleCount != 0)
+		else if (PROJECT_EXAMPLE_BROWSER.GetRepositoryList().HasFailed() && ExampleCount != 0)
 		{
 			CountText += ", the last refresh failed";
 		}
@@ -523,7 +523,7 @@ void FEProjectManager::DisplayTopBar(const ImVec2 Origin, const float Width)
 		const float RefreshWidth = GetListButtonWidth("Refresh", 16.0f);
 		X -= 16.0f + RefreshWidth;
 		ImGui::SetCursorScreenPos(ImVec2(X, ControlY));
-		if (ListButton("Refresh", ImVec2(RefreshWidth, 36.0f), ListButtonKind::Normal, !PROJECT_EXAMPLE_BROWSER.IsLoading()))
+		if (ListButton("Refresh", ImVec2(RefreshWidth, 36.0f), ListButtonKind::Normal, !PROJECT_EXAMPLE_BROWSER.GetRepositoryList().IsLoading()))
 			PROJECT_EXAMPLE_BROWSER.Refresh();
 	}
 	else
@@ -975,7 +975,7 @@ std::vector<const FEProjectExample*> FEProjectManager::GetVisibleExamples()
 void FEProjectManager::DisplayExamples(const ImVec2 Origin, const float Width, const float Height)
 {
 	// Network is not used until this tab is opened.
-	if (!PROJECT_EXAMPLE_BROWSER.WasRefreshed())
+	if (!PROJECT_EXAMPLE_BROWSER.GetRepositoryList().WasRefreshed())
 		PROJECT_EXAMPLE_BROWSER.Refresh();
 
 	PROJECT_EXAMPLE_BROWSER.RequestThumbnails();
@@ -1010,13 +1010,13 @@ void FEProjectManager::DisplayExamples(const ImVec2 Origin, const float Width, c
 	{
 		Text = "Examples are downloaded with CurlPlugin, and it is not installed.";
 	}
-	else if (PROJECT_EXAMPLE_BROWSER.IsLoading())
+	else if (PROJECT_EXAMPLE_BROWSER.GetRepositoryList().IsLoading())
 	{
 		Text = "Loading the list of examples...";
 	}
 	else if (PROJECT_EXAMPLE_BROWSER.GetExamples().empty())
 	{
-		Text = PROJECT_EXAMPLE_BROWSER.HasFailed() ? "The list of examples could not be loaded: " + PROJECT_EXAMPLE_BROWSER.GetErrorMessage() + "." : "No examples were found.";
+		Text = PROJECT_EXAMPLE_BROWSER.GetRepositoryList().HasFailed() ? "The list of examples could not be loaded: " + PROJECT_EXAMPLE_BROWSER.GetRepositoryList().GetErrorMessage() + "." : "No examples were found.";
 	}
 
 	DrawListText(GetListFont(), 14.0f, ImVec2(Origin.x + (bListView ? 24.0f : 32.0f), Origin.y + TopBarHeight + 24.0f), FEEditorStyle::TextMuted, Text);

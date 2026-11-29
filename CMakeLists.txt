@@ -170,6 +170,10 @@ file(GLOB Network_SRC
 	"SubSystems/Network/FECurlPlugin.h"
 	"SubSystems/Network/FEDownloadManager.cpp"
 	"SubSystems/Network/FEDownloadManager.h"
+	"SubSystems/Network/FEGitHubClient.cpp"
+	"SubSystems/Network/FEGitHubClient.h"
+	"SubSystems/Network/FEGitHubRepositoryList.cpp"
+	"SubSystems/Network/FEGitHubRepositoryList.h"
 )
 
 file(GLOB PluginSystem_SRC

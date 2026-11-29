@@ -122,8 +122,9 @@ void FEDownloadManager::Update()
 	for (auto Iterator = Downloads.begin(); Iterator != Downloads.end();)
 	{
 		const DownloadRecord& Record = Iterator->second;
-		// CurlPlugin has file of a canceled download open until it deletes the partial file.
-		const bool bFileInUse = Record.Info.State == FEDownloadState::Canceled && FILE_SYSTEM.DoesFileExist(Record.Info.FilePath + PartialFileExtension) &&
+		// CurlPlugin is done with a canceled download when it deleted the partial file. For a moment after that the file is deleted but still open.
+		const std::string PartialFilePath = Record.Info.FilePath + PartialFileExtension;
+		const bool bFileInUse = Record.Info.State == FEDownloadState::Canceled && (FILE_SYSTEM.DoesFileExist(PartialFilePath) || FILE_SYSTEM.IsFileInUse(PartialFilePath)) &&
 								TIME.GetTimeStamp(FE_TIME_RESOLUTION_MILLISECONDS) - Record.CancelTime < MaximumCancelWaitInMilliseconds;
 		if (!IsEnded(Record.Info.State) || bFileInUse)
 		{

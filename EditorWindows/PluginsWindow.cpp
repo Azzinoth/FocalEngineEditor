@@ -760,17 +760,17 @@ void FEEditorPluginsWindow::RenderBrowseTab()
 		return;
 	}
 
-	if (!PLUGIN_BROWSER.WasRefreshed())
+	if (!PLUGIN_BROWSER.GetRepositoryList().WasRefreshed())
 		PLUGIN_BROWSER.Refresh();
 
 	RenderBrowseToolbar();
 	ImGui::Spacing();
 	RenderUpdateAllLine();
 
-	if (PLUGIN_BROWSER.HasFailed())
+	if (PLUGIN_BROWSER.GetRepositoryList().HasFailed())
 	{
 		ImGui::PushStyleColor(ImGuiCol_Text, ErrorColor);
-		ImGui::TextWrapped("Could not load plugin list: %s", PLUGIN_BROWSER.GetErrorMessage().c_str());
+		ImGui::TextWrapped("Could not load plugin list: %s", PLUGIN_BROWSER.GetRepositoryList().GetErrorMessage().c_str());
 		ImGui::PopStyleColor();
 		ImGui::Spacing();
 	}
@@ -778,14 +778,14 @@ void FEEditorPluginsWindow::RenderBrowseTab()
 	const std::vector<FEPluginBrowserEntry>& Entries = PLUGIN_BROWSER.GetEntries();
 	if (Entries.empty())
 	{
-		if (PLUGIN_BROWSER.IsLoading())
+		if (PLUGIN_BROWSER.GetRepositoryList().IsLoading())
 		{
 			ImGui::TextColored(LabelColor, "Loading plugin list...");
 		}
-		else if (!PLUGIN_BROWSER.HasFailed())
+		else if (!PLUGIN_BROWSER.GetRepositoryList().HasFailed())
 		{
 			ImGui::PushStyleColor(ImGuiCol_Text, LabelColor);
-			ImGui::TextWrapped("No public repository of %s has all required topics and a release.", PLUGIN_BROWSER.GetOwner().c_str());
+			ImGui::TextWrapped("No public repository of %s has all required topics and a release.", PLUGIN_BROWSER.GetRepositoryList().GetOwner().c_str());
 			ImGui::PopStyleColor();
 		}
 
@@ -811,13 +811,13 @@ void FEEditorPluginsWindow::RenderBrowseTab()
 void FEEditorPluginsWindow::RenderBrowseToolbar()
 {
 	std::string LoadText;
-	if (PLUGIN_BROWSER.IsLoading())
+	if (PLUGIN_BROWSER.GetRepositoryList().IsLoading())
 	{
 		LoadText = "Loading...";
 	}
-	else if (PLUGIN_BROWSER.GetLastLoadTime() != 0)
+	else if (PLUGIN_BROWSER.GetRepositoryList().GetLastLoadTime() != 0)
 	{
-		LoadText = "Updated " + GetTimeSinceText(PLUGIN_BROWSER.GetLastLoadTime());
+		LoadText = "Updated " + GetTimeSinceText(PLUGIN_BROWSER.GetRepositoryList().GetLastLoadTime());
 	}
 
 	// Filter takes width that is left after load status and refresh button.
@@ -831,18 +831,18 @@ void FEEditorPluginsWindow::RenderBrowseToolbar()
 	ImGui::TextColored(LabelColor, "%s", LoadText.c_str());
 
 	ImGui::SameLine();
-	ImGui::BeginDisabled(PLUGIN_BROWSER.IsLoading());
+	ImGui::BeginDisabled(PLUGIN_BROWSER.GetRepositoryList().IsLoading());
 	if (ImGui::Button(RefreshText))
 		PLUGIN_BROWSER.Refresh();
 	ImGui::EndDisabled();
 
-	const std::vector<std::string> Topics = PLUGIN_BROWSER.GetRequiredTopics();
+	const std::vector<std::string> Topics = PLUGIN_BROWSER.GetRepositoryList().GetRequiredTopics();
 	std::string TopicsText;
 	for (size_t i = 0; i < Topics.size(); i++)
 		TopicsText += (i == 0 ? "" : ", ") + Topics[i];
 
 	ImGui::PushStyleColor(ImGuiCol_Text, LabelColor);
-	ImGui::TextWrapped("Public repositories of github.com/%s with topics %s and a release.", PLUGIN_BROWSER.GetOwner().c_str(), TopicsText.c_str());
+	ImGui::TextWrapped("Public repositories of github.com/%s with topics %s and a release.", PLUGIN_BROWSER.GetRepositoryList().GetOwner().c_str(), TopicsText.c_str());
 	ImGui::PopStyleColor();
 }
 
