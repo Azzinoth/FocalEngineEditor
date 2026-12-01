@@ -18,6 +18,20 @@ class MeshViewWindow : public FEEditorSceneWindow
 	FEEntity* WireframeEntity = nullptr;
 	FEEntity* BoundingBoxEntity = nullptr;
 
+	// Lines of normals and points of vertices, created when one of them is shown first time.
+	FELineCollection* NormalLines = nullptr;
+	FELineCollection* VertexPoints = nullptr;
+	FEEntity* NormalsEntity = nullptr;
+	FEEntity* VerticesEntity = nullptr;
+	void CreateVertexOverlays(FEMesh* Mesh);
+
+	// Scene where the mesh is drawn flat in UV space, created when UV layout is shown first time.
+	FEScene* UVLayoutScene = nullptr;
+	FEMaterial* UVLayoutMaterial = nullptr;
+	FEGameModel* UVLayoutGameModel = nullptr;
+	FEEntity* UVLayoutCamera = nullptr;
+	void CreateUVLayoutScene(FEMesh* Mesh);
+
 	// Index in the list of surface modes, 0 is the default one.
 	int SurfaceMode = 0;
 	void SetSurfaceMode(int NewMode);
@@ -27,7 +41,9 @@ class MeshViewWindow : public FEEditorSceneWindow
 	void RenderToolbar(FEMesh* Mesh);
 	void RenderSurfaceModeList(FEMesh* Mesh);
 	void RenderBoundingBoxSizes(FEMesh* Mesh);
-	void RenderStatusBar(FEMesh* Mesh);
+	// Returns height of the bar.
+	float RenderStatusBar(FEMesh* Mesh);
+	void RenderUVLayout(float StatusBarHeight);
 
 	~MeshViewWindow();
 public:

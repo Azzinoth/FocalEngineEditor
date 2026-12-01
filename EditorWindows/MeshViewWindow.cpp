@@ -153,6 +153,93 @@ MeshViewWindow::~MeshViewWindow()
 	RESOURCE_MANAGER.DeleteMaterial(WireframeMaterial);
 	RESOURCE_MANAGER.DeleteMaterial(VertexDataMaterial);
 	RESOURCE_MANAGER.DeleteFELineCollection(BoundingBoxLines);
+
+	if (VertexPoints != nullptr)
+		RESOURCE_MANAGER.DeleteFELineCollection(VertexPoints);
+
+	if (NormalLines != nullptr)
+		RESOURCE_MANAGER.DeleteFELineCollection(NormalLines);
+
+	if (UVLayoutScene != nullptr)
+	{
+		SCENE_MANAGER.DeleteScene(UVLayoutScene);
+		RESOURCE_MANAGER.DeleteGameModel(UVLayoutGameModel);
+		RESOURCE_MANAGER.DeleteMaterial(UVLayoutMaterial);
+	}
+}
+
+void MeshViewWindow::CreateVertexOverlays(FEMesh* Mesh)
+{
+	// Vertex data is only on GPU, a copy of it is read.
+	std::vector<float> Positions(Mesh->GetPositionsCount());
+	glGetNamedBufferSubData(Mesh->GetPositionsBufferID(), 0, sizeof(float) * Positions.size(), Positions.data());
+	std::vector<float> Normals(HasData(Mesh->GetNormalsCount()) ? Mesh->GetNormalsCount() : 0);
+	if (!Normals.empty())
+		glGetNamedBufferSubData(Mesh->GetNormalsBufferID(), 0, sizeof(float) * Normals.size(), Normals.data());
+
+	FEAABB MeshAABB = Mesh->GetAABB();
+	const glm::vec3 Size = MeshAABB.GetMax() - MeshAABB.GetMin();
+	const size_t VertexCount = Positions.size() / 3;
+	// Line of a normal is half of the usual distance between vertices, so lines of a dense mesh do not merge.
+	const float Spacing = sqrtf(2.0f * (Size.x * Size.y + Size.y * Size.z + Size.z * Size.x) / VertexCount);
+	const float NormalLength = std::min(Spacing * 0.5f, glm::length(Size) * 0.05f);
+	// Not more than 300,000 vertices are shown, a mesh with more of them shows every second, every third and so on.
+	const size_t Step = VertexCount / 300000 + 1;
+
+	// A point is two very short wide lines, up and down from the vertex. A line is drawn longer by its width, so together they are a mark with the vertex in the middle.
+	const glm::vec3 PointOffset = glm::vec3(0.0f, glm::length(Size) * 0.00002f, 0.0f);
+	std::vector<FELine> Points;
+	std::vector<FELine> Lines;
+	for (size_t i = 0; i < VertexCount; i += Step)
+	{
+		const glm::vec3 Position = glm::vec3(Positions[i * 3], Positions[i * 3 + 1], Positions[i * 3 + 2]);
+		const glm::vec3 Normal = Normals.empty() ? glm::vec3(0.0f) : glm::vec3(Normals[i * 3], Normals[i * 3 + 1], Normals[i * 3 + 2]);
+		Points.push_back(FELine(Position, Position + PointOffset, glm::vec3(0.95f), 0.3f));
+		Points.push_back(FELine(Position, Position - PointOffset, glm::vec3(0.95f), 0.3f));
+		if (!Normals.empty())
+			Lines.push_back(FELine(Position, Position + Normal * NormalLength, glm::vec3(0.35f, 0.9f, 0.4f), 0.12f));
+	}
+
+	VertexPoints = RESOURCE_MANAGER.RawDataToFELineCollection(Points, "Mesh view vertices");
+	RESOURCE_MANAGER.SetTag(VertexPoints, EDITOR_RESOURCE_TAG);
+	VerticesEntity = Scene->CreateEntity("Mesh view vertices");
+	VerticesEntity->AddComponent<FELineComponent>(VertexPoints);
+	VerticesEntity->SetVisible(false);
+	if (Lines.empty())
+		return;
+
+	NormalLines = RESOURCE_MANAGER.RawDataToFELineCollection(Lines, "Mesh view normals");
+	RESOURCE_MANAGER.SetTag(NormalLines, EDITOR_RESOURCE_TAG);
+	NormalsEntity = Scene->CreateEntity("Mesh view normals");
+	NormalsEntity->AddComponent<FELineComponent>(NormalLines);
+	NormalsEntity->SetVisible(false);
+}
+
+void MeshViewWindow::CreateUVLayoutScene(FEMesh* Mesh)
+{
+	UVLayoutScene = SCENE_MANAGER.CreateScene("Mesh view UV layout scene", FEUUID(), FESceneFlag::Active | FESceneFlag::Renderable);
+	// Mode 5 of the mesh view shader puts vertices at their UV coordinates, wireframe of that is the UV layout.
+	UVLayoutMaterial = RESOURCE_MANAGER.CreateMaterial("Mesh view UV layout material");
+	UVLayoutMaterial->Shader = GetMeshViewShader();
+	UVLayoutMaterial->SetUniformVariation(FEShaderUniformValue("Mode", 5));
+	UVLayoutGameModel = RESOURCE_MANAGER.CreateGameModel(Mesh, UVLayoutMaterial, "Mesh view UV layout");
+	for (FEObject* Resource : std::vector<FEObject*>{ UVLayoutScene, UVLayoutMaterial, UVLayoutGameModel })
+		RESOURCE_MANAGER.SetTag(Resource, EDITOR_RESOURCE_TAG);
+
+	FEEntity* LayoutEntity = UVLayoutScene->CreateEntity("Mesh view UV layout");
+	LayoutEntity->AddComponent<FEGameModelComponent>(UVLayoutGameModel);
+	FEGameModelComponent& LayoutComponent = LayoutEntity->GetComponent<FEGameModelComponent>();
+	LayoutComponent.SetWireframeMode(true);
+	LayoutComponent.SetCastShadows(false);
+
+	UVLayoutCamera = UVLayoutScene->CreateEntity("Mesh view UV layout camera");
+	UVLayoutCamera->AddComponent<FECameraComponent>();
+	FECameraComponent& CameraComponent = UVLayoutCamera->GetComponent<FECameraComponent>();
+	CameraComponent.SetSSAOEnabled(false);
+	CameraComponent.SetBloomEnabled(false);
+	CameraComponent.SetDistanceFogEnabled(false);
+	CameraComponent.SetClearColor(glm::vec4(0.016f, 0.018f, 0.022f, 1.0f));
+	CAMERA_SYSTEM.SetMainCamera(UVLayoutCamera);
 }
 
 void MeshViewWindow::Render()
@@ -187,10 +274,20 @@ void MeshViewWindow::Render()
 	if (ViewCamera != nullptr)
 		ViewCamera->GetComponent<FECameraComponent>().SetActive(ImGui::IsWindowHovered() && ImGui::IsMouseDown(ImGuiMouseButton_Right));
 
+	// Points of vertices are on the surface, so they are drawn a little closer to the camera to not be hidden by it.
+	// Scale around position of the camera does that without moving them on the screen.
+	if (ViewCamera != nullptr && VerticesEntity != nullptr && VerticesEntity->IsVisible())
+	{
+		const float DepthBias = 0.008f;
+		FETransformComponent& PointsTransform = VerticesEntity->GetComponent<FETransformComponent>();
+		PointsTransform.SetScale(glm::vec3(1.0f - DepthBias));
+		PointsTransform.SetPosition(ViewCamera->GetComponent<FETransformComponent>().GetPosition(FE_WORLD_SPACE) * DepthBias);
+	}
+
 	ImGui::PushFont(nullptr, 15.0f);
 	RenderBoundingBoxSizes(Mesh);
 	RenderToolbar(Mesh);
-	RenderStatusBar(Mesh);
+	RenderUVLayout(RenderStatusBar(Mesh));
 	ImGui::PopFont();
 
 	FEEditorSceneWindow::OnRenderEnd();
@@ -227,34 +324,69 @@ void MeshViewWindow::RenderSurfaceModeList(FEMesh* Mesh)
 
 void MeshViewWindow::RenderToolbar(FEMesh* Mesh)
 {
-	const std::pair<const char*, FEEntity*> Toggles[] = {
-		{ "Surface", SurfaceEntity },
-		{ "Wireframe", WireframeEntity },
-		{ "Bounding box", BoundingBoxEntity }
+	// A button that shows or hides something, returns true if it was clicked.
+	const auto ToggleButton = [](const char* Name, const bool bShown, const bool bEnabled = true) {
+		ImGui::BeginDisabled(!bEnabled);
+		ImGui::PushStyleColor(ImGuiCol_Button, bShown ? FEEditorStyle::Accent : FEEditorStyle::Button);
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, bShown ? FEEditorStyle::AccentHovered : FEEditorStyle::ButtonHovered);
+		ImGui::PushStyleColor(ImGuiCol_ButtonActive, bShown ? FEEditorStyle::AccentHovered : FEEditorStyle::ButtonHovered);
+		ImGui::PushStyleColor(ImGuiCol_Text, bShown ? FEEditorStyle::TextOnAccent : FEEditorStyle::Text);
+		const bool bClicked = ImGui::Button(Name, ImVec2(0.0f, 34.0f));
+		ImGui::PopStyleColor(4);
+		ImGui::EndDisabled();
+		return bClicked;
 	};
 
 	// A window that is not docked has a title bar above its content.
 	ImGui::SetCursorPos(ImVec2(10.0f, ImGui::GetCursorStartPos().y + 10.0f));
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14.0f, 0.0f));
-	for (size_t i = 0; i < 3; i++)
+	if (ToggleButton("Surface", SurfaceEntity->IsVisible()))
+		SurfaceEntity->SetVisible(!SurfaceEntity->IsVisible());
+
+	// How the surface is drawn, right after its button.
+	ImGui::SameLine(0.0f, 1.0f);
+	RenderSurfaceModeList(Mesh);
+
+	struct Overlay
 	{
-		if (i > 0)
-			ImGui::SameLine(0.0f, 6.0f);
+		const char* Name;
+		FEEntity** Entity;
+		// False if mesh has no data for it.
+		bool bEnabled;
+	};
 
-		const bool bShown = Toggles[i].second->IsVisible();
-		ImGui::PushStyleColor(ImGuiCol_Button, bShown ? FEEditorStyle::Accent : FEEditorStyle::Button);
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, bShown ? FEEditorStyle::AccentHovered : FEEditorStyle::ButtonHovered);
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, bShown ? FEEditorStyle::AccentHovered : FEEditorStyle::ButtonHovered);
-		ImGui::PushStyleColor(ImGuiCol_Text, bShown ? FEEditorStyle::TextOnAccent : FEEditorStyle::Text);
-		if (ImGui::Button(Toggles[i].first, ImVec2(0.0f, 34.0f)))
-			Toggles[i].second->SetVisible(!bShown);
-		ImGui::PopStyleColor(4);
+	const Overlay Overlays[] = {
+		{ "Wireframe", &WireframeEntity, true },
+		{ "Bounding box", &BoundingBoxEntity, true },
+		{ "Normal lines", &NormalsEntity, HasData(Mesh->GetNormalsCount()) },
+		{ "Vertices", &VerticesEntity, true }
+	};
 
-		// How the surface is drawn, right after its button.
-		if (i == 0)
+	for (const Overlay& CurrentOverlay : Overlays)
+	{
+		ImGui::SameLine(0.0f, 6.0f);
+		FEEntity*& Entity = *CurrentOverlay.Entity;
+		const bool bShown = Entity != nullptr && Entity->IsVisible();
+		if (!ToggleButton(CurrentOverlay.Name, bShown, CurrentOverlay.bEnabled))
+			continue;
+
+		if (Entity == nullptr)
+			CreateVertexOverlays(Mesh);
+
+		Entity->SetVisible(!bShown);
+	}
+
+	ImGui::SameLine(0.0f, 6.0f);
+	const bool bUVLayoutShown = UVLayoutCamera != nullptr && UVLayoutCamera->GetComponent<FECameraComponent>().IsRenderingEnabled();
+	if (ToggleButton("UV layout", bUVLayoutShown, HasData(Mesh->GetUVCount())))
+	{
+		if (UVLayoutCamera == nullptr)
 		{
-			ImGui::SameLine(0.0f, 1.0f);
-			RenderSurfaceModeList(Mesh);
+			CreateUVLayoutScene(Mesh);
+		}
+		else
+		{
+			UVLayoutCamera->GetComponent<FECameraComponent>().SetRenderingEnabled(!bUVLayoutShown);
 		}
 	}
 	ImGui::PopStyleVar();
@@ -310,7 +442,7 @@ void MeshViewWindow::RenderBoundingBoxSizes(FEMesh* Mesh)
 	}
 }
 
-void MeshViewWindow::RenderStatusBar(FEMesh* Mesh)
+float MeshViewWindow::RenderStatusBar(FEMesh* Mesh)
 {
 	struct VertexData
 	{
@@ -440,4 +572,32 @@ void MeshViewWindow::RenderStatusBar(FEMesh* Mesh)
 		ImGui::EndPopup();
 	}
 	ImGui::PopStyleVar();
+	return Height;
+}
+
+void MeshViewWindow::RenderUVLayout(const float StatusBarHeight)
+{
+	if (UVLayoutCamera == nullptr || !UVLayoutCamera->GetComponent<FECameraComponent>().IsRenderingEnabled())
+		return;
+
+	// A square picture in the right bottom corner of the view.
+	const ImRect Content = GetWindow()->ContentRegionRect;
+	const float Side = floorf(std::clamp(Content.GetHeight() * 0.45f, 160.0f, 420.0f));
+	const ImVec2 Max = ImVec2(Content.Max.x - 12.0f, Content.Max.y - StatusBarHeight - 12.0f);
+	const ImVec2 Min = ImVec2(Max.x - Side, Max.y - Side);
+	FECameraComponent& CameraComponent = UVLayoutCamera->GetComponent<FECameraComponent>();
+	if (CameraComponent.GetRenderTargetWidth() != static_cast<int>(Side))
+		CameraComponent.TryToSetViewportSize(static_cast<int>(Side), static_cast<int>(Side));
+
+	FETexture* Picture = RENDERER.GetCameraResult(UVLayoutCamera);
+	if (Picture == nullptr)
+		return;
+
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	DrawList->AddImage(static_cast<ImTextureID>(Picture->GetTextureID()), Min, Max, ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
+	DrawList->AddRect(Min, Max, FEEditorStyle::ButtonBorder);
+	// Square of UV from 0 to 1, shader leaves a tenth of the picture around it.
+	DrawList->AddRect(ImVec2(Min.x + Side * 0.1f, Min.y + Side * 0.1f), ImVec2(Max.x - Side * 0.1f, Max.y - Side * 0.1f), FEEditorStyle::TextDisabled);
+	DrawList->AddText(ImVec2(Min.x + Side * 0.1f, Min.y + Side * 0.1f - ImGui::GetFontSize() - 2.0f), FEEditorStyle::TextMuted, "0, 1");
+	DrawList->AddText(ImVec2(Max.x - Side * 0.1f - ImGui::CalcTextSize("1, 0").x, Max.y - Side * 0.1f + 2.0f), FEEditorStyle::TextMuted, "1, 0");
 }

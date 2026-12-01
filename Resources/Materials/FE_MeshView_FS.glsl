@@ -3,7 +3,7 @@ in vec3 Normal;
 in vec3 Tangent;
 in vec2 UV;
 
-// Index of the surface mode in the list of the mesh view window.
+// Index of the surface mode in the list of the mesh view window, 5 is UV layout.
 uniform int Mode;
 
 // Outputs of G-buffer of the renderer, all of them are written to not leave garbage for the lighting pass.
@@ -35,6 +35,10 @@ void main(void)
 		// 8 x 8 squares in one UV tile, red grows with U and green with V.
 		vec2 Square = floor(UV * 8.0);
 		Result = vec3(fract(UV), 0.3) * (mod(Square.x + Square.y, 2.0) < 0.5 ? 1.0 : 0.55);
+	}
+	else if (Mode == 5)
+	{
+		Result = vec3(0.0, 0.64, 0.91);
 	}
 
 	// Checker gets a little shading, so shape of the mesh is seen.
