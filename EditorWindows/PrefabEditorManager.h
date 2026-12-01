@@ -29,7 +29,6 @@ class FEPrefabEditorManager
 	bool bClearing = false;
 
 	void ApplyModificationsToPrefabScene(FEPrefabSceneEditorWindow* Window);
-	FEEntity* InjectModelViewCamera(FEScene* Scene);
 public:
 	SINGLETON_PUBLIC_PART(FEPrefabEditorManager)
 

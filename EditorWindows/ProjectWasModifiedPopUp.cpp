@@ -53,7 +53,7 @@ void ProjectWasModifiedPopUp::Render()
 
 	if (bCloseProject)
 	{
-		PROJECT_MANAGER.CloseCurrentProject();
+		EDITOR.CloseProjectAndCleanup();
 		if (bShouldTerminate)
 		{
 			ENGINE.Terminate();

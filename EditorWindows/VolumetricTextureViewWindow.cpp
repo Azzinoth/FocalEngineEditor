@@ -43,10 +43,14 @@ VolumetricTextureViewWindow::VolumetricTextureViewWindow(FETexture* TextureToVie
 	LightComponent.SetIntensity(4.3f);
 	LightComponent.SetCastShadows(false);
 
-	FEEntity* ViewCamera = InjectModelViewCamera(Scene);
+	FEEntity* ViewCamera = PROJECT_MANAGER.GetCurrent()->InjectModelViewCamera(Scene);
 	if (ViewCamera != nullptr)
 	{
 		ViewCameraID = ViewCamera->GetID();
+
+		FECameraComponent& CameraComponent = ViewCamera->GetComponent<FECameraComponent>();
+		CameraComponent.SetDistanceFogEnabled(false);
+		CameraComponent.SetSSAOEnabled(false);
 
 		FEAABB VolumeAABB = Scene->GetEntityAABB(VolumeEntity);
 		float LongestAxis = VolumeAABB.GetLongestAxisLength();
@@ -218,78 +222,4 @@ void VolumetricTextureViewWindow::RenderInfoOverlay()
 	ImGui::EndChild();
 	ImGui::PopStyleVar();
 	ImGui::PopStyleColor();
-}
-
-FEEntity* VolumetricTextureViewWindow::InjectModelViewCamera(FEScene* Scene)
-{
-	if (Scene == nullptr)
-		return nullptr;
-
-	FEProject* CurrentProject = PROJECT_MANAGER.GetCurrent();
-	if (CurrentProject == nullptr)
-	{
-		LOG.Add("VolumetricTextureViewWindow::InjectModelViewCamera: No project opened.", "FE_LOG_LOADING", FE_LOG_WARNING);
-		return nullptr;
-	}
-
-	if (CurrentProject->SceneIDToEditorCameraID.find(Scene->GetID()) != CurrentProject->SceneIDToEditorCameraID.end())
-	{
-		FEEntity* CameraEntity = Scene->GetEntity(CurrentProject->SceneIDToEditorCameraID[Scene->GetID()]);
-		if (CameraEntity != nullptr)
-		{
-			LOG.Add("VolumetricTextureViewWindow::InjectModelViewCamera: Editor camera already exists in scene " + Scene->GetName(), "FE_LOG_LOADING", FE_LOG_WARNING);
-			return CameraEntity;
-		}
-		else
-		{
-			CurrentProject->SceneIDToEditorCameraID.erase(Scene->GetID());
-		}
-	}
-
-	FEEntity* CameraEntity = nullptr;
-	std::vector<FEPrefab*> CameraPrefab = RESOURCE_MANAGER.GetPrefabByName("Model view camera prefab");
-	if (CameraPrefab.size() == 0)
-	{
-		LOG.Add("VolumetricTextureViewWindow::InjectModelViewCamera: Camera prefab not found! Inserting camera manually.", "FE_LOG_LOADING", FE_LOG_WARNING);
-
-		CameraEntity = Scene->CreateEntity("Volumetric texture view camera");
-		CameraEntity->AddComponent<FECameraComponent>();
-	}
-	else
-	{
-		FEPrefab* CameraPrefabToUse = CameraPrefab[0];
-		std::vector<FEEntity*> AddedEntities = SCENE_MANAGER.InstantiatePrefab(CameraPrefabToUse, Scene, true);
-		if (AddedEntities.empty())
-		{
-			LOG.Add("VolumetricTextureViewWindow::InjectModelViewCamera: Camera prefab was not instantiated correctly. Inserting camera manually.", "FE_LOG_LOADING", FE_LOG_WARNING);
-
-			CameraEntity = Scene->CreateEntity("Volumetric texture view camera");
-			CameraEntity->AddComponent<FECameraComponent>();
-		}
-		else
-		{
-			CameraEntity = AddedEntities[0];
-		}
-
-		if (CameraEntity == nullptr)
-		{
-			LOG.Add("VolumetricTextureViewWindow::InjectModelViewCamera: Camera prefab was not instantiated correctly. Inserting camera manually.", "FE_LOG_LOADING", FE_LOG_WARNING);
-
-			CameraEntity = Scene->CreateEntity("Volumetric texture view camera");
-			CameraEntity->AddComponent<FECameraComponent>();
-		}
-	}
-
-	RESOURCE_MANAGER.SetTag(CameraEntity, EDITOR_RESOURCE_TAG);
-
-	FECameraComponent& CameraComponent = CameraEntity->GetComponent<FECameraComponent>();
-	CameraComponent.SetDistanceFogEnabled(false);
-	CameraComponent.SetSSAOEnabled(false);
-
-	CAMERA_SYSTEM.SetMainCamera(CameraEntity);
-
-	// FEEditorSceneWindow::Render resolves the camera for EditorMode scenes through this map.
-	CurrentProject->SceneIDToEditorCameraID[Scene->GetID()] = CameraEntity->GetID();
-
-	return CameraEntity;
 }

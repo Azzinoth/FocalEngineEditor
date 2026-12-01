@@ -130,65 +130,6 @@ void FEPrefabEditorManager::Clear()
 	bClearing = false;
 }
 
-FEEntity* FEPrefabEditorManager::InjectModelViewCamera(FEScene* Scene)
-{
-	FEProject* CurrentProject = PROJECT_MANAGER.GetCurrent();
-	if (CurrentProject->SceneIDToEditorCameraID.find(Scene->GetID()) != CurrentProject->SceneIDToEditorCameraID.end())
-	{
-		FEEntity* CameraEntity = Scene->GetEntity(CurrentProject->SceneIDToEditorCameraID[Scene->GetID()]);
-		if (CameraEntity != nullptr)
-		{
-			LOG.Add("FEPrefabEditorManager::InjectModelViewCamera: Editor camera already exists in scene " + Scene->GetName(), "FE_LOG_LOADING", FE_LOG_WARNING);
-			return nullptr;
-		}
-		else
-		{
-			CurrentProject->SceneIDToEditorCameraID.erase(Scene->GetID());
-		}
-	}
-
-	FEEntity* CameraEntity = nullptr;
-	std::vector<FEPrefab*> CameraPrefab = RESOURCE_MANAGER.GetPrefabByName("Model view camera prefab");
-	if (CameraPrefab.size() == 0)
-	{
-		LOG.Add("FEPrefabEditorManager::InjectModelViewCamera: Camera prefab not found! Inserting camera manually.", "FE_LOG_LOADING", FE_LOG_WARNING);
-
-		CameraEntity = Scene->CreateEntity("Prefab scene camera");
-		CameraEntity->AddComponent<FECameraComponent>();
-	}
-	else
-	{
-		FEPrefab* CameraPrefabToUse = CameraPrefab[0];
-		std::vector<FEEntity*> AddedEntities = SCENE_MANAGER.InstantiatePrefab(CameraPrefabToUse, Scene, true);
-		if (AddedEntities.empty())
-		{
-			LOG.Add("FEPrefabEditorManager::InjectModelViewCamera: Camera prefab was not instantiated correctly. Inserting camera manually.", "FE_LOG_LOADING", FE_LOG_WARNING);
-
-			CameraEntity = Scene->CreateEntity("Prefab scene camera");
-			CameraEntity->AddComponent<FECameraComponent>();
-		}
-		else
-		{
-			CameraEntity = AddedEntities[0];
-		}
-
-		if (CameraEntity == nullptr)
-		{
-			LOG.Add("FEPrefabEditorManager::InjectModelViewCamera: Camera prefab was not instantiated correctly. Inserting camera manually.", "FE_LOG_LOADING", FE_LOG_WARNING);
-
-			CameraEntity = Scene->CreateEntity("Prefab scene camera");
-			CameraEntity->AddComponent<FECameraComponent>();
-		}
-	}
-
-	RESOURCE_MANAGER.SetTag(CameraEntity, EDITOR_RESOURCE_TAG);
-	CAMERA_SYSTEM.SetMainCamera(CameraEntity);
-
-	CurrentProject->SceneIDToEditorCameraID[Scene->GetID()] = CameraEntity->GetID();
-
-	return CameraEntity;
-}
-
 void FEPrefabEditorManager::PrepareEditWinow(FEPrefab* Prefab)
 {
 	if (Prefab->GetScene() == nullptr)
@@ -220,7 +161,7 @@ void FEPrefabEditorManager::PrepareEditWinow(FEPrefab* Prefab)
 
 	CurrentPrefabScene->DeleteEntity(EmptyEntity);
 
-	FEEntity* Camera = InjectModelViewCamera(CurrentPrefabScene);
+	FEEntity* Camera = PROJECT_MANAGER.GetCurrent()->InjectModelViewCamera(CurrentPrefabScene);
 	FECameraComponent& CameraComponent = Camera->GetComponent<FECameraComponent>();
 	CameraComponent.SetSSAOEnabled(false);
 	

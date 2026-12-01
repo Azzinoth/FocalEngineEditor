@@ -15,7 +15,6 @@ class VolumetricTextureViewWindow : public FEEditorSceneWindow
 
 	FENewMaterial* MaterialFor3DTextures = nullptr;
 	static FEScene* CreateViewScene(FETexture* TextureToView);
-	FEEntity* InjectModelViewCamera(FEScene* Scene);
 
 	void RenderInfoOverlay();
 

@@ -105,6 +105,10 @@ void GizmosSettingsWindow::Render()
 	FEEditorSceneWindow* SceneWindow = EDITOR_SCENE_WINDOW_MANAGER.GetSceneWindow(CurrentScene->GetID());
 	if (SceneWindow != nullptr && SceneWindow->GetWindow() != nullptr)
 	{
+		// Tab of the scene is behind another tab.
+		if (SceneWindow->GetWindow()->Hidden)
+			return;
+
 		const ImRect SceneArea = SceneWindow->GetWindow()->InnerRect;
 		Position = ImVec2(floorf(SceneArea.Max.x - Size.x - 10.0f), floorf(SceneArea.Min.y + 10.0f));
 		ImGui::SetNextWindowPos(Position);

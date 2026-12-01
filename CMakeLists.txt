@@ -208,6 +208,8 @@ file(GLOB EditorWindows_SRC
 	"EditorWindows/DeletePopups.h"
 	"EditorWindows/EditPopups.cpp"
 	"EditorWindows/EditPopups.h"
+	"EditorWindows/MeshViewWindow.cpp"
+	"EditorWindows/MeshViewWindow.h"
 	"EditorWindows/GizmosSettingsWindow.h"
 	"EditorWindows/GizmosSettingsWindow.cpp"
 	"EditorWindows/CombineChannelsToTexturePopUp.cpp"

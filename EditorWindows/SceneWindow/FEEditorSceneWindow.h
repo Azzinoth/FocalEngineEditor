@@ -26,6 +26,7 @@ protected:
 	 bool bWindowHovered = false;
 
 	 bool bSelfContained = true;
+	 bool bSceneIsEditable = true;
 
 	 std::vector<FE_OBJECT_TYPE> AcceptedTypes;
 	 std::vector<std::string> ToolTipTexts;

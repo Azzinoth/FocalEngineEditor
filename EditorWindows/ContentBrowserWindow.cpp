@@ -1,6 +1,7 @@
 #include "ContentBrowserWindow.h"
 #include "TextureViewWindow.h"
 #include "VolumetricTextureViewWindow.h"
+#include "MeshViewWindow.h"
 #include "../FEEditor.h"
 using namespace FocalEngine;
 
@@ -940,12 +941,18 @@ void FEEditorContentBrowserWindow::OpenItem(FEObject* Item)
 	}
 	else if (Item->GetType() == FE_MESH)
 	{
-		std::string MeshInfo = "Vertex count: ";
-		MeshInfo += std::to_string(RESOURCE_MANAGER.GetMesh(Item->GetID())->GetVertexCount());
-		MeshInfo += "\n";
-		MeshInfo += "Sub material socket: ";
-		MeshInfo += RESOURCE_MANAGER.GetMesh(Item->GetID())->GetMaterialCount() == 2 ? "Yes" : "No";
-		MessagePopUp::GetInstance().Show("Mesh info", MeshInfo.c_str());
+		FEMesh* Mesh = RESOURCE_MANAGER.GetMesh(Item->GetID());
+		const std::string WindowCaption = "Mesh: " + Mesh->GetName();
+		if (FE_IMGUI_WINDOW_MANAGER.GetWindowByCaption(WindowCaption) != nullptr)
+		{
+			ImGui::SetWindowFocus(WindowCaption.c_str());
+		}
+		else
+		{
+			MeshViewWindow* NewWindow = new MeshViewWindow(Mesh);
+			NewWindow->SetCaption(WindowCaption);
+			EDITOR.RegisterEditorSceneWindow(NewWindow);
+		}
 	}
 	else if (Item->GetType() == FE_MATERIAL)
 	{

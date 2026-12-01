@@ -45,6 +45,9 @@ public:
 
     std::vector<FEUUID> GetEditorOpenedScenesIDs() const;
 
+    // Scene windows and other windows of the project are deleted first, then the project is closed.
+    void CloseProjectAndCleanup();
+
     bool SetFocusedScene(FEScene* NewSceneInFocus);
 	bool SetFocusedScene(const FEUUID& NewSceneInFocusID);
     FEScene* GetFocusedScene() const;
@@ -122,8 +125,6 @@ private:
 	void SetUpDocking();
     void SetUpImGui();
     void SetImGuiStyle();
-
-    void CloseProjectAndCleanup();
 
 	bool bSaveProjectAndRestartRequested = false;
 };

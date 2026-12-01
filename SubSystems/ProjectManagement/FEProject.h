@@ -19,6 +19,7 @@ class FEProject
 	friend class FEPrefabEditorManager;
 	friend class FEEditorContentBrowserWindow;
 	friend class VolumetricTextureViewWindow;
+	friend class MeshViewWindow;
 public:
 	FEProject(std::string Name, std::string ProjectFolder);
 	~FEProject();
@@ -44,6 +45,8 @@ public:
 	void AddUnSavedObject(FEObject* Object);
 
 	FEUUID GetEditorCameraIDBySceneID(const FEUUID& SceneID);
+	// Adds orbit camera to a scene that is shown in an editor window, returns nullptr if scene already has editor camera.
+	FEEntity* InjectModelViewCamera(FEScene* Scene);
 
 	FEUUID GetProperMainCameraIDBySceneID(const FEUUID& SceneID);
 	bool SetProperMainCameraIDBySceneID(const FEUUID& SceneID, const FEUUID& CameraID);

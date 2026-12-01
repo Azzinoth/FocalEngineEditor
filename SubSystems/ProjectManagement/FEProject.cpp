@@ -1025,6 +1025,64 @@ void FEProject::InjectEditorCamera(FEScene* Scene)
 	SceneIDToEditorCameraID[Scene->GetID()] = CameraEntity->GetID();
 }
 
+FEEntity* FEProject::InjectModelViewCamera(FEScene* Scene)
+{
+	if (SceneIDToEditorCameraID.find(Scene->GetID()) != SceneIDToEditorCameraID.end())
+	{
+		FEEntity* CameraEntity = Scene->GetEntity(SceneIDToEditorCameraID[Scene->GetID()]);
+		if (CameraEntity != nullptr)
+		{
+			LOG.Add("FEProject::InjectModelViewCamera: Editor camera already exists in scene " + Scene->GetName(), "FE_LOG_LOADING", FE_LOG_WARNING);
+			return nullptr;
+		}
+		else
+		{
+			SceneIDToEditorCameraID.erase(Scene->GetID());
+		}
+	}
+
+	FEEntity* CameraEntity = nullptr;
+	std::vector<FEPrefab*> CameraPrefab = RESOURCE_MANAGER.GetPrefabByName("Model view camera prefab");
+	if (CameraPrefab.size() == 0)
+	{
+		LOG.Add("FEProject::InjectModelViewCamera: Camera prefab not found! Inserting camera manually.", "FE_LOG_LOADING", FE_LOG_WARNING);
+
+		CameraEntity = Scene->CreateEntity("Model view camera");
+		CameraEntity->AddComponent<FECameraComponent>();
+	}
+	else
+	{
+		FEPrefab* CameraPrefabToUse = CameraPrefab[0];
+		std::vector<FEEntity*> AddedEntities = SCENE_MANAGER.InstantiatePrefab(CameraPrefabToUse, Scene, true);
+		if (AddedEntities.empty())
+		{
+			LOG.Add("FEProject::InjectModelViewCamera: Camera prefab was not instantiated correctly. Inserting camera manually.", "FE_LOG_LOADING", FE_LOG_WARNING);
+
+			CameraEntity = Scene->CreateEntity("Model view camera");
+			CameraEntity->AddComponent<FECameraComponent>();
+		}
+		else
+		{
+			CameraEntity = AddedEntities[0];
+		}
+
+		if (CameraEntity == nullptr)
+		{
+			LOG.Add("FEProject::InjectModelViewCamera: Camera prefab was not instantiated correctly. Inserting camera manually.", "FE_LOG_LOADING", FE_LOG_WARNING);
+
+			CameraEntity = Scene->CreateEntity("Model view camera");
+			CameraEntity->AddComponent<FECameraComponent>();
+		}
+	}
+
+	RESOURCE_MANAGER.SetTag(CameraEntity, EDITOR_RESOURCE_TAG);
+	CAMERA_SYSTEM.SetMainCamera(CameraEntity);
+
+	SceneIDToEditorCameraID[Scene->GetID()] = CameraEntity->GetID();
+
+	return CameraEntity;
+}
+
 FEUUID FEProject::GetEditorCameraIDBySceneID(const FEUUID& SceneID)
 {
 	if (SceneIDToEditorCameraID.find(SceneID) == SceneIDToEditorCameraID.end())

@@ -161,7 +161,7 @@ void FEEditorSceneWindow::Render()
 	if (SceneWindowTarget != nullptr)
 		SceneWindowTarget->StickToCurrentWindow();
 
-	if (ImGui::IsWindowFocused())
+	if (bSceneIsEditable && ImGui::IsWindowFocused())
 		EDITOR.SetFocusedScene(Scene);
 
 	FEProject* CurrentProject = PROJECT_MANAGER.GetCurrent();
@@ -186,19 +186,22 @@ void FEEditorSceneWindow::Render()
 		{
 			FEUUID NewViewportID = ENGINE.CreateViewport(GetWindow());
 			CAMERA_SYSTEM.SetCameraViewport(CameraEntity, NewViewportID);
-			SELECTED.AddSceneData(Scene->GetID());
-			GIZMO_MANAGER.AddSceneData(Scene->GetID());
-			SceneWindowTarget = DRAG_AND_DROP_MANAGER.AddTarget(AcceptedTypes,
-				CurrentDragAndDropCallback,
-				reinterpret_cast<void**>(this),
-				ToolTipTexts);
+			if (bSceneIsEditable)
+			{
+				SELECTED.AddSceneData(Scene->GetID());
+				GIZMO_MANAGER.AddSceneData(Scene->GetID());
+				SceneWindowTarget = DRAG_AND_DROP_MANAGER.AddTarget(AcceptedTypes,
+					CurrentDragAndDropCallback,
+					reinterpret_cast<void**>(this),
+					ToolTipTexts);
+			}
 		}
 
 		// It could be the case that viewport or camera was not ready when we set the viewport above, so we need to check again.
-		if (SELECTED.GetSceneData(Scene->GetID()) == nullptr)
+		if (bSceneIsEditable && SELECTED.GetSceneData(Scene->GetID()) == nullptr)
 			SELECTED.AddSceneData(Scene->GetID());
 		
-		if (GIZMO_MANAGER.GetSceneData(Scene->GetID()) == nullptr)
+		if (bSceneIsEditable && GIZMO_MANAGER.GetSceneData(Scene->GetID()) == nullptr)
 			GIZMO_MANAGER.AddSceneData(Scene->GetID());
 
 		ImGuiStyle& Style = ImGui::GetStyle();
