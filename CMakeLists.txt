@@ -249,6 +249,8 @@ file(GLOB Editor_Materials_SRC
 	"Resources/Materials/FE_HaloSelectionEffect_FS.glsl"
 	"Resources/Materials/FE_MeshPreview_FS.glsl"
 	"Resources/Materials/FE_MeshPreview_VS.glsl"
+	"Resources/Materials/FE_MeshView_FS.glsl"
+	"Resources/Materials/FE_MeshView_VS.glsl"
 	"Resources/Materials/FE_PixelAccurateSelection_FS.glsl"
 	"Resources/Materials/FE_PixelAccurateSelection_INSTANCED_VS.glsl"
 	"Resources/Materials/FE_PixelAccurateSelection_VS.glsl"

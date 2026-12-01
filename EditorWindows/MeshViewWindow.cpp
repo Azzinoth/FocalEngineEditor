@@ -2,6 +2,7 @@
 #include "TextureViewWindow.h"
 #include "EditPopups.h"
 #include "../FEEditor.h"
+#include "../FEEditorResourceIDs.h"
 
 static bool HasData(const GLuint Count)
 {
@@ -13,6 +14,40 @@ static std::string GetSizeText(const float Size)
 	char Text[32];
 	snprintf(Text, sizeof(Text), "%.3g", Size);
 	return Text;
+}
+
+struct MeshSurfaceMode
+{
+	const char* Name;
+	// Vertex data that the mode shows, mode can not be chosen if mesh does not have it. Default mode has nullptr here.
+	GLuint (FEMesh::*GetDataCount)() const;
+	// Colors of the mode and what they mean.
+	std::vector<std::pair<ImU32, const char*>> Legend;
+};
+
+static const std::vector<std::pair<ImU32, const char*>> DirectionLegend = { { IM_COL32(255, 128, 128, 255), "+X" }, { IM_COL32(128, 255, 128, 255), "+Y" }, { IM_COL32(128, 128, 255, 255), "+Z" } };
+
+// Index of a mode is the value of Mode uniform in FE_MeshView_FS.glsl.
+static const std::vector<MeshSurfaceMode> SurfaceModes = {
+	{ "Default", nullptr, {} },
+	{ "Normals", &FEMesh::GetNormalsCount, DirectionLegend },
+	{ "Tangents", &FEMesh::GetTangentsCount, DirectionLegend },
+	{ "Vertex colors", &FEMesh::GetColorCount, {} },
+	{ "UV checker", &FEMesh::GetUVCount, { { IM_COL32(255, 0, 77, 255), "U" }, { IM_COL32(0, 255, 77, 255), "V" } } }
+};
+
+// One shader for all mesh view windows.
+static FEShader* GetMeshViewShader()
+{
+	FEShader* Shader = RESOURCE_MANAGER.GetShader(FEEditorResourceIDs::MeshViewShader);
+	if (Shader != nullptr)
+		return Shader;
+
+	Shader = RESOURCE_MANAGER.CreateShader("FEMeshViewShader", RESOURCE_MANAGER.LoadGLSL("Resources//Materials//FE_MeshView_VS.glsl").c_str(),
+															   RESOURCE_MANAGER.LoadGLSL("Resources//Materials//FE_MeshView_FS.glsl").c_str(),
+															   nullptr, nullptr, nullptr, nullptr, FEEditorResourceIDs::MeshViewShader);
+	RESOURCE_MANAGER.SetTag(Shader, EDITOR_RESOURCE_TAG);
+	return Shader;
 }
 
 FEScene* MeshViewWindow::CreateViewScene(FEMesh* Mesh)
@@ -48,6 +83,9 @@ MeshViewWindow::MeshViewWindow(FEMesh* Mesh) : FEEditorSceneWindow(CreateViewSce
 	WireframeMaterial->SetUniformVariation(FEShaderUniformValue("BrightnessFactor", 1.0f));
 	WireframeGameModel = RESOURCE_MANAGER.CreateGameModel(Mesh, WireframeMaterial, "Mesh view wireframe");
 
+	VertexDataMaterial = RESOURCE_MANAGER.CreateMaterial("Mesh view vertex data material");
+	VertexDataMaterial->Shader = GetMeshViewShader();
+
 	FEAABB MeshAABB = Mesh->GetAABB();
 	std::vector<FELine> BoundingBoxEdges = GEOMETRY.GetAABBEdges(MeshAABB);
 	for (size_t i = 0; i < BoundingBoxEdges.size(); i++)
@@ -57,7 +95,7 @@ MeshViewWindow::MeshViewWindow(FEMesh* Mesh) : FEEditorSceneWindow(CreateViewSce
 	}
 	BoundingBoxLines = RESOURCE_MANAGER.RawDataToFELineCollection(BoundingBoxEdges, "Mesh view bounding box");
 
-	for (FEObject* Resource : std::vector<FEObject*>{ SurfaceMaterial, SurfaceGameModel, WireframeMaterial, WireframeGameModel, BoundingBoxLines })
+	for (FEObject* Resource : std::vector<FEObject*>{ SurfaceMaterial, SurfaceGameModel, WireframeMaterial, WireframeGameModel, VertexDataMaterial, BoundingBoxLines })
 		RESOURCE_MANAGER.SetTag(Resource, EDITOR_RESOURCE_TAG);
 
 	SurfaceEntity = Scene->CreateEntity("Mesh view surface");
@@ -88,6 +126,7 @@ MeshViewWindow::MeshViewWindow(FEMesh* Mesh) : FEEditorSceneWindow(CreateViewSce
 		FECameraComponent& CameraComponent = ViewCamera->GetComponent<FECameraComponent>();
 		CameraComponent.SetSSAOEnabled(false);
 		CameraComponent.SetBloomEnabled(false);
+		CameraComponent.SetDistanceFogEnabled(false);
 		CameraComponent.SetClearColor(glm::vec4(0.016f, 0.018f, 0.022f, 1.0f));
 
 		FENativeScriptComponent& CameraScript = ViewCamera->GetComponent<FENativeScriptComponent>();
@@ -112,6 +151,7 @@ MeshViewWindow::~MeshViewWindow()
 	RESOURCE_MANAGER.DeleteGameModel(WireframeGameModel);
 	RESOURCE_MANAGER.DeleteMaterial(SurfaceMaterial);
 	RESOURCE_MANAGER.DeleteMaterial(WireframeMaterial);
+	RESOURCE_MANAGER.DeleteMaterial(VertexDataMaterial);
 	RESOURCE_MANAGER.DeleteFELineCollection(BoundingBoxLines);
 }
 
@@ -149,14 +189,43 @@ void MeshViewWindow::Render()
 
 	ImGui::PushFont(nullptr, 15.0f);
 	RenderBoundingBoxSizes(Mesh);
-	RenderToolbar();
+	RenderToolbar(Mesh);
 	RenderStatusBar(Mesh);
 	ImGui::PopFont();
 
 	FEEditorSceneWindow::OnRenderEnd();
 }
 
-void MeshViewWindow::RenderToolbar()
+void MeshViewWindow::SetSurfaceMode(const int NewMode)
+{
+	SurfaceMode = NewMode;
+	SurfaceGameModel->SetMaterial(NewMode == 0 ? SurfaceMaterial : VertexDataMaterial);
+	VertexDataMaterial->SetUniformVariation(FEShaderUniformValue("Mode", NewMode));
+	SurfaceEntity->GetComponent<FEGameModelComponent>().SetCastShadows(NewMode == 0);
+}
+
+void MeshViewWindow::RenderSurfaceModeList(FEMesh* Mesh)
+{
+	ImGui::SetNextItemWidth(176.0f);
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.0f, (34.0f - ImGui::GetFontSize()) / 2.0f));
+	// Scene window has no padding, a list needs it.
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));
+	if (ImGui::BeginCombo("##SurfaceMode", SurfaceModes[SurfaceMode].Name))
+	{
+		for (int i = 0; i < static_cast<int>(SurfaceModes.size()); i++)
+		{
+			const bool bHasData = SurfaceModes[i].GetDataCount == nullptr || HasData((Mesh->*SurfaceModes[i].GetDataCount)());
+			const std::string Text = bHasData ? SurfaceModes[i].Name : std::string(SurfaceModes[i].Name) + "  (mesh has no such data)";
+			if (ImGui::Selectable(Text.c_str(), i == SurfaceMode, bHasData ? ImGuiSelectableFlags_None : ImGuiSelectableFlags_Disabled))
+				SetSurfaceMode(i);
+		}
+
+		ImGui::EndCombo();
+	}
+	ImGui::PopStyleVar(2);
+}
+
+void MeshViewWindow::RenderToolbar(FEMesh* Mesh)
 {
 	const std::pair<const char*, FEEntity*> Toggles[] = {
 		{ "Surface", SurfaceEntity },
@@ -180,8 +249,30 @@ void MeshViewWindow::RenderToolbar()
 		if (ImGui::Button(Toggles[i].first, ImVec2(0.0f, 34.0f)))
 			Toggles[i].second->SetVisible(!bShown);
 		ImGui::PopStyleColor(4);
+
+		// How the surface is drawn, right after its button.
+		if (i == 0)
+		{
+			ImGui::SameLine(0.0f, 1.0f);
+			RenderSurfaceModeList(Mesh);
+		}
 	}
 	ImGui::PopStyleVar();
+
+	if (!SurfaceEntity->IsVisible())
+		return;
+
+	// Colors of the surface mode and what they mean, under the buttons.
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	ImVec2 Position = ImVec2(ImGui::GetWindowPos().x + 16.0f, ImGui::GetItemRectMax().y + 14.0f);
+	for (const std::pair<ImU32, const char*>& Entry : SurfaceModes[SurfaceMode].Legend)
+	{
+		const ImVec2 TextSize = ImGui::CalcTextSize(Entry.second);
+		DrawList->AddRectFilled(ImVec2(Position.x - 6.0f, Position.y - 3.0f), ImVec2(Position.x + 18.0f + TextSize.x + 6.0f, Position.y + TextSize.y + 3.0f), FEEditorStyle::Dim, 4.0f);
+		DrawList->AddRectFilled(ImVec2(Position.x, Position.y + 2.0f), ImVec2(Position.x + 12.0f, Position.y + TextSize.y - 2.0f), Entry.first, 2.0f);
+		DrawList->AddText(ImVec2(Position.x + 18.0f, Position.y), FEEditorStyle::TextMuted, Entry.second);
+		Position.x += 18.0f + TextSize.x + 18.0f;
+	}
 }
 
 void MeshViewWindow::RenderBoundingBoxSizes(FEMesh* Mesh)
