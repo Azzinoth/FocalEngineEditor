@@ -16,6 +16,14 @@ static std::string GetSizeText(const float Size)
 	return Text;
 }
 
+static const float ToolbarHeight = 30.0f;
+
+// Name of a surface mode or an overlay, with a note if mesh has no vertex data for it.
+static std::string GetNameWithDataNote(const char* Name, const bool bHasData)
+{
+	return bHasData ? Name : std::string(Name) + "  (mesh has no such data)";
+}
+
 struct MeshSurfaceMode
 {
 	const char* Name;
@@ -303,48 +311,32 @@ void MeshViewWindow::SetSurfaceMode(const int NewMode)
 
 void MeshViewWindow::RenderSurfaceModeList(FEMesh* Mesh)
 {
-	ImGui::SetNextItemWidth(176.0f);
-	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.0f, (34.0f - ImGui::GetFontSize()) / 2.0f));
+	// Surface is hidden and shown in the menu of overlays.
+	const bool bSurfaceShown = SurfaceEntity->IsVisible();
+	ImGui::SetNextItemWidth(150.0f);
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, (ToolbarHeight - ImGui::GetFontSize()) / 2.0f));
 	// Scene window has no padding, a list needs it.
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));
-	if (ImGui::BeginCombo("##SurfaceMode", SurfaceModes[SurfaceMode].Name))
+	ImGui::BeginDisabled(!bSurfaceShown);
+	if (ImGui::BeginCombo("##SurfaceMode", bSurfaceShown ? SurfaceModes[SurfaceMode].Name : "Hidden"))
 	{
 		for (int i = 0; i < static_cast<int>(SurfaceModes.size()); i++)
 		{
 			const bool bHasData = SurfaceModes[i].GetDataCount == nullptr || HasData((Mesh->*SurfaceModes[i].GetDataCount)());
-			const std::string Text = bHasData ? SurfaceModes[i].Name : std::string(SurfaceModes[i].Name) + "  (mesh has no such data)";
-			if (ImGui::Selectable(Text.c_str(), i == SurfaceMode, bHasData ? ImGuiSelectableFlags_None : ImGuiSelectableFlags_Disabled))
+			if (ImGui::Selectable(GetNameWithDataNote(SurfaceModes[i].Name, bHasData).c_str(), i == SurfaceMode, bHasData ? ImGuiSelectableFlags_None : ImGuiSelectableFlags_Disabled))
 				SetSurfaceMode(i);
 		}
 
 		ImGui::EndCombo();
 	}
+	ImGui::EndDisabled();
 	ImGui::PopStyleVar(2);
 }
 
 void MeshViewWindow::RenderToolbar(FEMesh* Mesh)
 {
-	// A button that shows or hides something, returns true if it was clicked.
-	const auto ToggleButton = [](const char* Name, const bool bShown, const bool bEnabled = true) {
-		ImGui::BeginDisabled(!bEnabled);
-		ImGui::PushStyleColor(ImGuiCol_Button, bShown ? FEEditorStyle::Accent : FEEditorStyle::Button);
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, bShown ? FEEditorStyle::AccentHovered : FEEditorStyle::ButtonHovered);
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, bShown ? FEEditorStyle::AccentHovered : FEEditorStyle::ButtonHovered);
-		ImGui::PushStyleColor(ImGuiCol_Text, bShown ? FEEditorStyle::TextOnAccent : FEEditorStyle::Text);
-		const bool bClicked = ImGui::Button(Name, ImVec2(0.0f, 34.0f));
-		ImGui::PopStyleColor(4);
-		ImGui::EndDisabled();
-		return bClicked;
-	};
-
 	// A window that is not docked has a title bar above its content.
-	ImGui::SetCursorPos(ImVec2(10.0f, ImGui::GetCursorStartPos().y + 10.0f));
-	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14.0f, 0.0f));
-	if (ToggleButton("Surface", SurfaceEntity->IsVisible()))
-		SurfaceEntity->SetVisible(!SurfaceEntity->IsVisible());
-
-	// How the surface is drawn, right after its button.
-	ImGui::SameLine(0.0f, 1.0f);
+	ImGui::SetCursorPos(ImVec2(12.0f, ImGui::GetCursorStartPos().y + 10.0f));
 	RenderSurfaceModeList(Mesh);
 
 	struct Overlay
@@ -362,48 +354,88 @@ void MeshViewWindow::RenderToolbar(FEMesh* Mesh)
 		{ "Vertices", &VerticesEntity, true }
 	};
 
+	const bool bUVLayoutShown = UVLayoutCamera != nullptr && UVLayoutCamera->GetComponent<FECameraComponent>().IsRenderingEnabled();
+	int ShownCount = bUVLayoutShown ? 1 : 0;
 	for (const Overlay& CurrentOverlay : Overlays)
+		ShownCount += *CurrentOverlay.Entity != nullptr && (*CurrentOverlay.Entity)->IsVisible() ? 1 : 0;
+
+	// Button of the menu of overlays, it has the number of overlays that are shown and an arrow.
+	const std::string CountText = std::to_string(ShownCount);
+	const float NameWidth = ImGui::CalcTextSize("Overlays").x;
+	const float CountWidth = ShownCount > 0 ? ImGui::CalcTextSize(CountText.c_str()).x + 12.0f : 0.0f;
+	ImGui::SameLine(0.0f, 6.0f);
+	if (ImGui::Button("##Overlays", ImVec2(12.0f + NameWidth + (ShownCount > 0 ? 8.0f + CountWidth : 0.0f) + 31.0f, ToolbarHeight)))
+		ImGui::OpenPopup("##OverlaysMenu");
+
+	const ImVec2 Min = ImGui::GetItemRectMin();
+	const ImVec2 Max = ImGui::GetItemRectMax();
+	const float TextY = Min.y + (ToolbarHeight - ImGui::GetFontSize()) / 2.0f;
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	DrawList->AddText(ImVec2(Min.x + 12.0f, TextY), FEEditorStyle::Text, "Overlays");
+	if (ShownCount > 0)
 	{
-		ImGui::SameLine(0.0f, 6.0f);
-		FEEntity*& Entity = *CurrentOverlay.Entity;
-		const bool bShown = Entity != nullptr && Entity->IsVisible();
-		if (!ToggleButton(CurrentOverlay.Name, bShown, CurrentOverlay.bEnabled))
-			continue;
-
-		if (Entity == nullptr)
-			CreateVertexOverlays(Mesh);
-
-		Entity->SetVisible(!bShown);
+		const float CountX = Min.x + 12.0f + NameWidth + 8.0f;
+		DrawList->AddRectFilled(ImVec2(CountX, TextY - 2.0f), ImVec2(CountX + CountWidth, TextY + ImGui::GetFontSize() + 2.0f), FEEditorStyle::Accent, 9.0f);
+		DrawList->AddText(ImVec2(CountX + 6.0f, TextY), FEEditorStyle::TextOnAccent, CountText.c_str());
 	}
 
-	ImGui::SameLine(0.0f, 6.0f);
-	const bool bUVLayoutShown = UVLayoutCamera != nullptr && UVLayoutCamera->GetComponent<FECameraComponent>().IsRenderingEnabled();
-	if (ToggleButton("UV layout", bUVLayoutShown, HasData(Mesh->GetUVCount())))
+	const ImVec2 Arrow = ImVec2(Max.x - 16.5f, (Min.y + Max.y) / 2.0f + 1.0f);
+	DrawList->AddTriangleFilled(ImVec2(Arrow.x - 4.5f, Arrow.y - 3.0f), ImVec2(Arrow.x + 4.5f, Arrow.y - 3.0f), ImVec2(Arrow.x, Arrow.y + 3.5f), FEEditorStyle::Text);
+
+	ImGui::SetNextWindowPos(ImVec2(Min.x, Max.y + 2.0f));
+	// Scene window has no padding, a menu needs it.
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));
+	if (ImGui::BeginPopup("##OverlaysMenu"))
 	{
-		if (UVLayoutCamera == nullptr)
+		// Menu stays open after a click, so several lines can be changed.
+		ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
+		if (ImGui::MenuItem("Surface", nullptr, SurfaceEntity->IsVisible()))
+			SurfaceEntity->SetVisible(!SurfaceEntity->IsVisible());
+
+		ImGui::Separator();
+		for (const Overlay& CurrentOverlay : Overlays)
 		{
-			CreateUVLayoutScene(Mesh);
+			FEEntity*& Entity = *CurrentOverlay.Entity;
+			const bool bShown = Entity != nullptr && Entity->IsVisible();
+			if (!ImGui::MenuItem(GetNameWithDataNote(CurrentOverlay.Name, CurrentOverlay.bEnabled).c_str(), nullptr, bShown, CurrentOverlay.bEnabled))
+				continue;
+
+			if (Entity == nullptr)
+				CreateVertexOverlays(Mesh);
+
+			Entity->SetVisible(!bShown);
 		}
-		else
+
+		const bool bHasUV = HasData(Mesh->GetUVCount());
+		if (ImGui::MenuItem(GetNameWithDataNote("UV layout", bHasUV).c_str(), nullptr, bUVLayoutShown, bHasUV))
 		{
-			UVLayoutCamera->GetComponent<FECameraComponent>().SetRenderingEnabled(!bUVLayoutShown);
+			if (UVLayoutCamera == nullptr)
+			{
+				CreateUVLayoutScene(Mesh);
+			}
+			else
+			{
+				UVLayoutCamera->GetComponent<FECameraComponent>().SetRenderingEnabled(!bUVLayoutShown);
+			}
 		}
+
+		ImGui::PopItemFlag();
+		ImGui::EndPopup();
 	}
 	ImGui::PopStyleVar();
 
 	if (!SurfaceEntity->IsVisible())
 		return;
 
-	// Colors of the surface mode and what they mean, under the buttons.
-	ImDrawList* DrawList = ImGui::GetWindowDrawList();
-	ImVec2 Position = ImVec2(ImGui::GetWindowPos().x + 16.0f, ImGui::GetItemRectMax().y + 14.0f);
+	// Colors of the surface mode and what they mean, after the buttons.
+	ImVec2 Position = ImVec2(Max.x + 16.0f, TextY);
 	for (const std::pair<ImU32, const char*>& Entry : SurfaceModes[SurfaceMode].Legend)
 	{
 		const ImVec2 TextSize = ImGui::CalcTextSize(Entry.second);
 		DrawList->AddRectFilled(ImVec2(Position.x - 6.0f, Position.y - 3.0f), ImVec2(Position.x + 18.0f + TextSize.x + 6.0f, Position.y + TextSize.y + 3.0f), FEEditorStyle::Dim, 4.0f);
 		DrawList->AddRectFilled(ImVec2(Position.x, Position.y + 2.0f), ImVec2(Position.x + 12.0f, Position.y + TextSize.y - 2.0f), Entry.first, 2.0f);
 		DrawList->AddText(ImVec2(Position.x + 18.0f, Position.y), FEEditorStyle::TextMuted, Entry.second);
-		Position.x += 18.0f + TextSize.x + 18.0f;
+		Position.x += 18.0f + TextSize.x + 12.0f;
 	}
 }
 

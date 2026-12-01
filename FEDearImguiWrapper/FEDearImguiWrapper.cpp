@@ -357,6 +357,30 @@ ImGuiWindow* WindowsManager::GetCurrentWindowImpl()
 	return Context->CurrentWindow;
 }
 
+// Shadow around a floating window and a line of the accent color at the top of the focused one.
+static void RenderFloatingWindowEdge(ImGuiWindow* Window)
+{
+	const ImVec2 Min = Window->Pos;
+	const ImVec2 Max = ImVec2(Window->Pos.x + Window->Size.x, Window->Pos.y + Window->Size.y);
+	const float Rounding = Window->WindowRounding;
+	ImDrawList* DrawList = Window->DrawList;
+	DrawList->PushClipRectFullScreen();
+	// Shadow is outlines that get lighter with the distance from the window.
+	const float ShadowSize = 20.0f;
+	for (float Distance = 1.0f; Distance <= ShadowSize; Distance += 1.0f)
+	{
+		const float Part = 1.0f - (Distance - 1.0f) / ShadowSize;
+		DrawList->AddRect(ImVec2(Min.x - Distance, Min.y - Distance), ImVec2(Max.x + Distance, Max.y + Distance), IM_COL32(0, 0, 0, static_cast<int>(130.0f * Part * Part)), Rounding + Distance - 0.5f, 0, 1.5f);
+	}
+
+	// The first outlines and content of the window are partly over the border, so it is drawn again.
+	DrawList->AddRect(Min, Max, FEEditorStyle::PopupBorder, Rounding, 0, Window->WindowBorderSize);
+	if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
+		DrawList->AddLine(ImVec2(Min.x + Rounding, Min.y + 1.0f), ImVec2(Max.x - Rounding, Min.y + 1.0f), FEEditorStyle::Accent, 2.0f);
+
+	DrawList->PopClipRect();
+}
+
 void FEImGuiWindow::Render()
 {
 	if (bVisible)
@@ -375,8 +399,25 @@ void FEImGuiWindow::Render()
 		if (GetPadding().x != 0.0f || GetPadding().y != 0.0f)
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(GetPadding().x, GetPadding().y));
 
+		// A window that is not docked is set apart from what is behind it: border, shadow and a title bar that is lighter than the background.
+		// Docked state is of the previous frame. Tool strips without a title bar are left as they are.
+		const bool bFloating = Window != nullptr && !Window->DockIsActive && (Flags & ImGuiWindowFlags_NoTitleBar) == 0;
+		if (bFloating)
+		{
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+			ImGui::PushStyleColor(ImGuiCol_Border, FEEditorStyle::PopupBorder);
+			ImGui::PushStyleColor(ImGuiCol_TitleBg, FEEditorStyle::Card);
+			ImGui::PushStyleColor(ImGuiCol_TitleBgActive, FEEditorStyle::Button);
+		}
+
 		ImGui::Begin(Caption, (bHaveCloseButton ? &bUserWantsWindowToBeOpen : nullptr), Flags);
 		Window = FE_IMGUI_WINDOW_MANAGER.GetCurrentWindowImpl();
+
+		if (bFloating)
+		{
+			ImGui::PopStyleColor(3);
+			ImGui::PopStyleVar();
+		}
 	}
 }
 
@@ -386,6 +427,10 @@ void FEImGuiWindow::OnRenderEnd()
 	{
 		if (!Window->Collapsed)
 			Size = ImGui::GetWindowSize();
+
+		// Drawn after the content: content that reaches a rounded corner of the window would be over the border.
+		if (!Window->DockIsActive && (Flags & ImGuiWindowFlags_NoTitleBar) == 0)
+			RenderFloatingWindowEdge(Window);
 
 		if (GetBorderSize() != 0.0f)
 			ImGui::PopStyleVar();
