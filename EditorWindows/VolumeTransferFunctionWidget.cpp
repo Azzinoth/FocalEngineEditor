@@ -77,7 +77,9 @@ void VolumeTransferFunctionWidget::Render(FEEntity* CurrentEntity, float DataVal
 		const float P1 = static_cast<float>(i + 1) / static_cast<float>(StripCount);
 		const glm::vec3 Color = VOLUME_SYSTEM.EvaluateTransferFunctionColor(CurrentEntity, (P0 + P1) * 0.5f);
 		const ImU32 PackedColor = ImGui::ColorConvertFloat4ToU32(ImVec4(Color.x, Color.y, Color.z, 1.0f));
-		DrawList->AddRectFilled(ImVec2(PositionToX(P0), CanvasOrigin.y), ImVec2(PositionToX(P1), CanvasOrigin.y + CanvasHeight), PackedColor);
+		const float X0 = std::round(PositionToX(P0));
+		const float X1 = std::round(PositionToX(P1));
+		DrawList->AddRectFilled(ImVec2(X0, CanvasOrigin.y), ImVec2(X1, CanvasOrigin.y + CanvasHeight), PackedColor);
 	}
 	DrawList->AddRect(CanvasOrigin, ImVec2(CanvasOrigin.x + CanvasWidth, CanvasOrigin.y + CanvasHeight), IM_COL32(200, 200, 200, 255));
 
