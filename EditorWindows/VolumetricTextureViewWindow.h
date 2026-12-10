@@ -1,9 +1,9 @@
 #pragma once
 
 #include "CombineChannelsToTexturePopUp.h"
-#include "SceneWindow/FEEditorSceneWindow.h"
+#include "SceneWindow/FEAssetViewWindow.h"
 
-class VolumetricTextureViewWindow : public FEEditorSceneWindow
+class VolumetricTextureViewWindow : public FEAssetViewWindow
 {
 	friend class FEPrefabEditorManager;
 
@@ -14,7 +14,6 @@ class VolumetricTextureViewWindow : public FEEditorSceneWindow
 	bool bConvertSucceeded = false;
 
 	FENewMaterial* MaterialFor3DTextures = nullptr;
-	static FEScene* CreateViewScene(FETexture* TextureToView);
 
 	void RenderInfoOverlay();
 

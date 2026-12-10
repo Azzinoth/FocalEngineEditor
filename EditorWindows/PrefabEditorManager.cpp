@@ -2,9 +2,48 @@
 #include "SceneGraphWindow.h"
 #include "../FEEditor.h"
 
-FEPrefabSceneEditorWindow::FEPrefabSceneEditorWindow(FEScene* Scene) : FEEditorSceneWindow(Scene)
+FEPrefabSceneEditorWindow::FEPrefabSceneEditorWindow(FEScene* Scene) : FEAssetViewWindow(Scene)
 {
-	bSelfContained = false;
+	// Prefab is edited in its window.
+	bSceneIsEditable = true;
+
+	// Because by default camera is looking at 0,0,0 we need to place "empty" entity at 0,0,0.
+	// To ensure that scene AABB would include some entity at 0,0,0.
+	FEEntity* EmptyEntity = Scene->CreateEntity("Empty entity");
+
+	FEAABB SceneAABB = Scene->GetSceneAABB([](FEEntity* Entity) -> bool {
+		if (Entity->GetTag() == EDITOR_RESOURCE_TAG)
+			return false;
+
+		if (Entity->HasComponent<FESkyDomeComponent>())
+			return false;
+
+		if (Entity->HasComponent<FECameraComponent>())
+			return false;
+
+		return true;
+	});
+
+	Scene->DeleteEntity(EmptyEntity);
+
+	InjectModelViewCamera();
+	// We want to make sure that distance to model is at least 1.0
+	SetViewCameraTarget(glm::vec3(0.0f), std::max(SceneAABB.GetLongestAxisLength() * 2.5f, 1.0f));
+	AddViewSkyDome();
+
+	FELightComponent& LightComponent = AddViewLight(glm::vec3(-40.0f, 10.0f, 0.0f), 4.3f)->GetComponent<FELightComponent>();
+	// Camera is at its place already, so this AABB includes it.
+	SceneAABB = Scene->GetSceneAABB([](FEEntity* Entity) -> bool {
+		if (Entity->GetTag() == EDITOR_RESOURCE_TAG && !Entity->HasComponent<FECameraComponent>())
+			return false;
+
+		if (Entity->HasComponent<FESkyDomeComponent>())
+			return false;
+
+		return true;
+	});
+	LightComponent.SetShadowCoverage(SceneAABB.GetLongestAxisLength() * 2);
+	LightComponent.SetCastShadows(true);
 
 	ApplyButton = new ImGuiButton("Apply");
 	ApplyButton->SetSize(ImVec2(140, 24));
@@ -24,7 +63,7 @@ FEPrefabSceneEditorWindow::FEPrefabSceneEditorWindow(FEScene* Scene) : FEEditorS
 FEPrefabSceneEditorWindow::~FEPrefabSceneEditorWindow()
 {
 	delete CloseButton;
-	DeleteSceneAndEditorData();
+	DeleteViewScene();
 
 	if (!PREFAB_EDITOR_MANAGER.bClearing)
 	{
@@ -44,7 +83,7 @@ FEPrefabSceneEditorWindow::~FEPrefabSceneEditorWindow()
 
 void FEPrefabSceneEditorWindow::Render()
 {
-	FEEditorSceneWindow::Render();
+	FEAssetViewWindow::Render();
 
 	if (!IsVisible())
 		return;
@@ -141,60 +180,6 @@ void FEPrefabEditorManager::PrepareEditWinow(FEPrefab* Prefab)
 
 	FEScene* CurrentPrefabScene = SCENE_MANAGER.DuplicateScene(Prefab->GetScene(), "Scene: " + Prefab->GetName(), nullptr, FESceneFlag::Active | FESceneFlag::EditorMode | FESceneFlag::Renderable);
 	RESOURCE_MANAGER.SetTag(CurrentPrefabScene, EDITOR_RESOURCE_TAG);
-
-	// Because by default camera is looking at 0,0,0 we need to place "empty" entity at 0,0,0.
-	// To ensure that scene AABB would include some entity at 0,0,0.
-	FEEntity* EmptyEntity = CurrentPrefabScene->CreateEntity("Empty entity");
-
-	FEAABB SceneAABB = CurrentPrefabScene->GetSceneAABB([](FEEntity* Entity) -> bool {
-		if (Entity->GetTag() == EDITOR_RESOURCE_TAG)
-			return false;
-
-		if (Entity->HasComponent<FESkyDomeComponent>())
-			return false;
-
-		if (Entity->HasComponent<FECameraComponent>())
-			return false;
-
-		return true;
-	});
-
-	CurrentPrefabScene->DeleteEntity(EmptyEntity);
-
-	FEEntity* Camera = PROJECT_MANAGER.GetCurrent()->InjectModelViewCamera(CurrentPrefabScene);
-	FECameraComponent& CameraComponent = Camera->GetComponent<FECameraComponent>();
-	CameraComponent.SetSSAOEnabled(false);
-	
-	// We want to make sure that distance to model is at least 1.0
-	float CalculatedDistance = SceneAABB.GetLongestAxisLength() * 2.5f;
-	FENativeScriptComponent& ScriptComponent = Camera->GetComponent<FENativeScriptComponent>();
-	ScriptComponent.SetVariableValue("DistanceToModel", CalculatedDistance > 1.0f ? SceneAABB.GetLongestAxisLength() * 2.5f : 1.0f);
-	
-	// To make sure that next scene FEAABB calculation will include correct camera position.
-	CAMERA_SYSTEM.IndividualUpdate(Camera, 0.0);
-	
-	FEEntity* SkyDomeEntity = CurrentPrefabScene->CreateEntity("Prefab scene skydome");
-	RESOURCE_MANAGER.SetTag(SkyDomeEntity, EDITOR_RESOURCE_TAG);
-	SkyDomeEntity->GetComponent<FETransformComponent>().SetScale(glm::vec3(100.0f));
-	SkyDomeEntity->AddComponent<FESkyDomeComponent>();
-
-	FEEntity* LightEntity = CurrentPrefabScene->CreateEntity("Prefab scene light");
-	RESOURCE_MANAGER.SetTag(LightEntity, EDITOR_RESOURCE_TAG);
-	LightEntity->AddComponent<FELightComponent>(FE_DIRECTIONAL_LIGHT);
-	FELightComponent& LightComponent = LightEntity->GetComponent<FELightComponent>();
-	LightEntity->GetComponent<FETransformComponent>().SetRotation(glm::vec3(-40.0f, 10.0f, 0.0f));
-	LightComponent.SetIntensity(4.3f);
-	SceneAABB = CurrentPrefabScene->GetSceneAABB([](FEEntity* Entity) -> bool {
-		if (Entity->GetTag() == EDITOR_RESOURCE_TAG && !Entity->HasComponent<FECameraComponent>())
-			return false;
-
-		if (Entity->HasComponent<FESkyDomeComponent>())
-			return false;
-
-		return true;
-	});
-	LightComponent.SetShadowCoverage(SceneAABB.GetLongestAxisLength() * 2);
-	LightComponent.SetCastShadows(true);
 
 	PrefabWindows[Prefab] = new FEPrefabSceneEditorWindow(CurrentPrefabScene);
 	EDITOR.RegisterEditorSceneWindow(PrefabWindows[Prefab]);

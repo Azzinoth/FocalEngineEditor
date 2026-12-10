@@ -199,6 +199,8 @@ file(GLOB FESceneGraphUI_SRC
 file(GLOB SceneWindow_SRC
 	"EditorWindows/SceneWindow/FEEditorSceneWindow.h"
 	"EditorWindows/SceneWindow/FEEditorSceneWindow.cpp"
+	"EditorWindows/SceneWindow/FEAssetViewWindow.h"
+	"EditorWindows/SceneWindow/FEAssetViewWindow.cpp"
 	"EditorWindows/SceneWindow/FEEditorSceneWindowManager.h"
 	"EditorWindows/SceneWindow/FEEditorSceneWindowManager.cpp"
 )

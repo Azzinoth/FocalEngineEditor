@@ -1,9 +1,9 @@
 #pragma once
 
 #include "CombineChannelsToTexturePopUp.h"
-#include "SceneWindow/FEEditorSceneWindow.h"
+#include "SceneWindow/FEAssetViewWindow.h"
 
-class FEPrefabSceneEditorWindow : public FEEditorSceneWindow
+class FEPrefabSceneEditorWindow : public FEAssetViewWindow
 {
 	friend class FEPrefabEditorManager;
 

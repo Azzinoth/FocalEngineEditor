@@ -3,21 +3,13 @@
 #include "TextureViewWindow.h"
 #include "../FEEditor.h"
 
-FEScene* VolumetricTextureViewWindow::CreateViewScene(FETexture* TextureToView)
-{
-	if (TextureToView == nullptr || TextureToView->GetType() != FE_TEXTURE_TYPE::FE_TEXTURE_3D)
-		return nullptr;
-
-	return SCENE_MANAGER.CreateScene("Volumetric Texture View Scene", FEUUID(), FESceneFlag::Active | FESceneFlag::EditorMode | FESceneFlag::Renderable);
-}
-
-VolumetricTextureViewWindow::VolumetricTextureViewWindow(FETexture* TextureToView) : FEEditorSceneWindow(CreateViewScene(TextureToView))
+VolumetricTextureViewWindow::VolumetricTextureViewWindow(FETexture* TextureToView)
+	: FEAssetViewWindow(TextureToView != nullptr && TextureToView->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_3D ? CreateViewScene("Volumetric Texture View Scene") : nullptr)
 {
 	if (TextureToView == nullptr || TextureToView->GetType() != FE_TEXTURE_TYPE::FE_TEXTURE_3D)
 		return;
 
 	TextureToViewID = TextureToView->GetID();
-	bSelfContained = false;
 
 	MaterialFor3DTextures = RESOURCE_MANAGER.CreateNewMaterial("MaterialFor3DTexturesView");
 	MaterialFor3DTextures->SetMaterialType(FEMaterialType::Volumetric);
@@ -30,38 +22,18 @@ VolumetricTextureViewWindow::VolumetricTextureViewWindow(FETexture* TextureToVie
 	VolumeEntity->AddComponent<FEVolumeComponent>();
 	VolumeEntity->GetComponent<FEVolumeComponent>().SetMaterial(MaterialFor3DTextures);
 
-	FEEntity* SkyDomeEntity = Scene->CreateEntity("Volumetric view skydome");
-	RESOURCE_MANAGER.SetTag(SkyDomeEntity, EDITOR_RESOURCE_TAG);
-	SkyDomeEntity->GetComponent<FETransformComponent>().SetScale(glm::vec3(100.0f));
-	SkyDomeEntity->AddComponent<FESkyDomeComponent>();
+	AddViewSkyDome();
+	AddViewLight(glm::vec3(-40.0f, 10.0f, 0.0f), 4.3f)->GetComponent<FELightComponent>().SetCastShadows(false);
 
-	FEEntity* LightEntity = Scene->CreateEntity("Volumetric view light");
-	RESOURCE_MANAGER.SetTag(LightEntity, EDITOR_RESOURCE_TAG);
-	LightEntity->AddComponent<FELightComponent>(FE_DIRECTIONAL_LIGHT);
-	LightEntity->GetComponent<FETransformComponent>().SetRotation(glm::vec3(-40.0f, 10.0f, 0.0f));
-	FELightComponent& LightComponent = LightEntity->GetComponent<FELightComponent>();
-	LightComponent.SetIntensity(4.3f);
-	LightComponent.SetCastShadows(false);
-
-	FEEntity* ViewCamera = PROJECT_MANAGER.GetCurrent()->InjectModelViewCamera(Scene);
+	FEEntity* ViewCamera = InjectModelViewCamera();
 	if (ViewCamera != nullptr)
 	{
 		ViewCameraID = ViewCamera->GetID();
-
-		FECameraComponent& CameraComponent = ViewCamera->GetComponent<FECameraComponent>();
-		CameraComponent.SetDistanceFogEnabled(false);
-		CameraComponent.SetSSAOEnabled(false);
+		ViewCamera->GetComponent<FECameraComponent>().SetDistanceFogEnabled(false);
 
 		FEAABB VolumeAABB = Scene->GetEntityAABB(VolumeEntity);
-		float LongestAxis = VolumeAABB.GetLongestAxisLength();
-
-		if (ViewCamera->HasComponent<FENativeScriptComponent>())
-		{
-			FENativeScriptComponent& CameraScript = ViewCamera->GetComponent<FENativeScriptComponent>();
-			CameraScript.SetVariableValue("TargetPosition", VolumeAABB.GetCenter());
-			CameraScript.SetVariableValue("DistanceToModel", LongestAxis > 1.0f ? LongestAxis * 2.5f : 2.5f);
-			CAMERA_SYSTEM.IndividualUpdate(ViewCamera, 0.0);
-		}
+		const float LongestAxis = VolumeAABB.GetLongestAxisLength();
+		SetViewCameraTarget(VolumeAABB.GetCenter(), LongestAxis > 1.0f ? LongestAxis * 2.5f : 2.5f);
 	}
 
 	CloseButton = new ImGuiButton("Close");
@@ -75,13 +47,7 @@ VolumetricTextureViewWindow::VolumetricTextureViewWindow(FETexture* TextureToVie
 VolumetricTextureViewWindow::~VolumetricTextureViewWindow()
 {
 	delete CloseButton;
-
-	FEProject* CurrentProject = PROJECT_MANAGER.GetCurrent();
-	if (CurrentProject != nullptr)
-		CurrentProject->SceneIDToEditorCameraID.erase(SceneID);
-
-	DeleteSceneAndEditorData();
-
+	DeleteViewScene();
 	delete MaterialFor3DTextures;
 }
 
@@ -90,7 +56,7 @@ void VolumetricTextureViewWindow::Render()
 	if (UNIQUE_ID.IsNull(TextureToViewID) || RESOURCE_MANAGER.GetTexture(TextureToViewID) == nullptr)
 		return;
 
-	FEEditorSceneWindow::Render();
+	FEAssetViewWindow::Render();
 
 	if (!IsVisible())
 		return;

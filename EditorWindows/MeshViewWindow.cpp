@@ -58,24 +58,13 @@ static FEShader* GetMeshViewShader()
 	return Shader;
 }
 
-FEScene* MeshViewWindow::CreateViewScene(FEMesh* Mesh)
-{
-	if (Mesh == nullptr)
-		return nullptr;
-
-	FEScene* ViewScene = SCENE_MANAGER.CreateScene("Mesh view scene", FEUUID(), FESceneFlag::Active | FESceneFlag::EditorMode | FESceneFlag::Renderable);
-	RESOURCE_MANAGER.SetTag(ViewScene, EDITOR_RESOURCE_TAG);
-	return ViewScene;
-}
-
-MeshViewWindow::MeshViewWindow(FEMesh* Mesh) : FEEditorSceneWindow(CreateViewScene(Mesh))
+MeshViewWindow::MeshViewWindow(FEMesh* Mesh) : FEAssetViewWindow(Mesh == nullptr ? nullptr : CreateViewScene("Mesh view scene"))
 {
 	if (Mesh == nullptr)
 		return;
 
 	MeshID = Mesh->GetID();
-	bSelfContained = false;
-	bSceneIsEditable = false;
+	bFloatingAtStart = true;
 
 	// Neutral material, so shape of the mesh is seen without textures.
 	SurfaceMaterial = RESOURCE_MANAGER.CreateMaterial("Mesh view surface material");
@@ -121,39 +110,22 @@ MeshViewWindow::MeshViewWindow(FEMesh* Mesh) : FEEditorSceneWindow(CreateViewSce
 	BoundingBoxEntity->AddComponent<FELineComponent>(BoundingBoxLines);
 	BoundingBoxEntity->SetVisible(false);
 
-	FEEntity* LightEntity = Scene->CreateEntity("Mesh view light");
-	LightEntity->AddComponent<FELightComponent>(FE_DIRECTIONAL_LIGHT);
-	LightEntity->GetComponent<FETransformComponent>().SetRotation(glm::vec3(-40.0f, 30.0f, 0.0f));
-	FELightComponent& LightComponent = LightEntity->GetComponent<FELightComponent>();
-	LightComponent.SetIntensity(1.6f);
-	LightComponent.SetShadowCoverage(MeshAABB.GetLongestAxisLength() * 4.0f);
+	AddViewLight(glm::vec3(-40.0f, 30.0f, 0.0f), 1.6f)->GetComponent<FELightComponent>().SetShadowCoverage(MeshAABB.GetLongestAxisLength() * 4.0f);
 
-	FEEntity* ViewCamera = PROJECT_MANAGER.GetCurrent()->InjectModelViewCamera(Scene);
-	if (ViewCamera != nullptr && ViewCamera->HasComponent<FENativeScriptComponent>())
+	FEEntity* ViewCamera = InjectModelViewCamera();
+	if (ViewCamera != nullptr)
 	{
 		FECameraComponent& CameraComponent = ViewCamera->GetComponent<FECameraComponent>();
-		CameraComponent.SetSSAOEnabled(false);
 		CameraComponent.SetBloomEnabled(false);
 		CameraComponent.SetDistanceFogEnabled(false);
 		CameraComponent.SetClearColor(glm::vec4(0.016f, 0.018f, 0.022f, 1.0f));
-
-		FENativeScriptComponent& CameraScript = ViewCamera->GetComponent<FENativeScriptComponent>();
-		CameraScript.SetVariableValue("TargetPosition", MeshAABB.GetCenter());
-		// One step of the mouse wheel is about a tenth of the start distance, for a mesh of any size. Divisor is odd, so distance never is exactly zero.
-		const float Distance = glm::length(MeshAABB.GetMax() - MeshAABB.GetMin()) * 1.15f;
-		CameraScript.SetVariableValue("DistanceToModel", Distance);
-		CameraScript.SetVariableValue("MouseWheelSensitivity", Distance / 21.0f);
-		CAMERA_SYSTEM.IndividualUpdate(ViewCamera, 0.0);
+		SetViewCameraTarget(MeshAABB.GetCenter(), glm::length(MeshAABB.GetMax() - MeshAABB.GetMin()) * 1.15f);
 	}
 }
 
 MeshViewWindow::~MeshViewWindow()
 {
-	FEProject* CurrentProject = PROJECT_MANAGER.GetCurrent();
-	if (CurrentProject != nullptr)
-		CurrentProject->SceneIDToEditorCameraID.erase(SceneID);
-
-	DeleteSceneAndEditorData();
+	DeleteViewScene();
 
 	RESOURCE_MANAGER.DeleteGameModel(SurfaceGameModel);
 	RESOURCE_MANAGER.DeleteGameModel(WireframeGameModel);
@@ -260,28 +232,12 @@ void MeshViewWindow::Render()
 		return;
 	}
 
-	if (bJustAdded)
-	{
-		// Window is not docked at start, it is in the middle of the editor and has half of its size.
-		const ImGuiViewport* EditorViewport = ImGui::GetMainViewport();
-		Size = ImVec2(EditorViewport->Size.x / 2.0f, EditorViewport->Size.y / 2.0f);
-		Position = ImVec2(EditorViewport->Pos.x + EditorViewport->Size.x / 4.0f, EditorViewport->Pos.y + EditorViewport->Size.y / 4.0f);
-		bWasClosedLastFrame = true;
-		bShouldDockToCentralNode = false;
-		bFocusRequested = true;
-		bJustAdded = false;
-	}
-
-	FEEditorSceneWindow::Render();
+	FEAssetViewWindow::Render();
 
 	if (!IsVisible())
 		return;
 
-	// Scene of the window is never the focused one, so its camera is not turned by scene window manager.
 	FEEntity* ViewCamera = CAMERA_SYSTEM.GetMainCamera(Scene);
-	if (ViewCamera != nullptr)
-		ViewCamera->GetComponent<FECameraComponent>().SetActive(ImGui::IsWindowHovered() && ImGui::IsMouseDown(ImGuiMouseButton_Right));
-
 	// Points of vertices are on the surface, so they are drawn a little closer to the camera to not be hidden by it.
 	// Scale around position of the camera does that without moving them on the screen.
 	if (ViewCamera != nullptr && VerticesEntity != nullptr && VerticesEntity->IsVisible())

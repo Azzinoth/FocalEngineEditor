@@ -1,8 +1,8 @@
 #pragma once
 
-#include "SceneWindow/FEEditorSceneWindow.h"
+#include "SceneWindow/FEAssetViewWindow.h"
 
-class MeshViewWindow : public FEEditorSceneWindow
+class MeshViewWindow : public FEAssetViewWindow
 {
 	FEUUID MeshID;
 
@@ -35,8 +35,6 @@ class MeshViewWindow : public FEEditorSceneWindow
 	// Index in the list of surface modes, 0 is the default one.
 	int SurfaceMode = 0;
 	void SetSurfaceMode(int NewMode);
-
-	static FEScene* CreateViewScene(FEMesh* Mesh);
 
 	void RenderToolbar(FEMesh* Mesh);
 	void RenderSurfaceModeList(FEMesh* Mesh);
