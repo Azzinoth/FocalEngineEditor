@@ -63,7 +63,12 @@ void FEEditorTextureSourceNode::Draw()
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(15, 15));
 	if (ImGui::BeginPopup("##context_menu"))
 	{
-		if (ImGui::MenuItem("Remove texture node"))
+		if (SocketUnderContextMenu != nullptr)
+		{
+			if (ImGui::MenuItem("Break socket connections", nullptr, false, !SocketUnderContextMenu->GetConnectedSockets().empty()))
+				ParentArea->TryToDisconnect(this, SocketUnderContextMenu->GetID());
+		}
+		else if (ImGui::MenuItem("Remove texture node"))
 		{
 			bShouldBeDestroyed = true;
 		}
@@ -94,6 +99,7 @@ bool FEEditorTextureSourceNode::CanConnect(NodeSocket* OwnSocket, NodeSocket* Ca
 
 bool FEEditorTextureSourceNode::OpenContextMenu()
 {
+	SocketUnderContextMenu = ParentArea->GetHoveredSocket();
 	bContextMenu = true;
 	return true;
 }

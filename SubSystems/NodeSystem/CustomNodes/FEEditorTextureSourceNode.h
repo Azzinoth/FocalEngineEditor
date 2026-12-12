@@ -12,6 +12,7 @@ class FEEditorTextureSourceNode : public VisNodeSys::Node
 	FETexture* Texture = nullptr;
 
 	bool bContextMenu = false;
+	VisNodeSys::NodeSocket* SocketUnderContextMenu = nullptr;
 	bool OpenContextMenu();
 	
 	bool CanConnect(VisNodeSys::NodeSocket* OwnSocket, VisNodeSys::NodeSocket* CandidateSocket, char** MsgToUser);

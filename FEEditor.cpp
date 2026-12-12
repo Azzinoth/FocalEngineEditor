@@ -1195,7 +1195,6 @@ void FEEditor::RequestSaveProjectAndRestart()
 
 void FEEditor::CloseProjectAndCleanup()
 {
-	EDITOR_MATERIAL_WINDOW.Stop();
 	EDITOR_SCENE_WINDOW_MANAGER.Clear();
 
 	PROJECT_MANAGER.CloseCurrentProject();

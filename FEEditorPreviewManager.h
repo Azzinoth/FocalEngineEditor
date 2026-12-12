@@ -16,7 +16,6 @@ class FEEditorPreviewManager
 	friend class SelectMaterialPopUp;
 	friend class SelectGameModelPopUp;
 	friend class GameModelEditorWindow;
-	friend class EditMaterialWindow;
 	friend class DeleteMaterialPopup;
 	friend class DeleteGameModelPopup;
 	friend class DeletePrefabPopup;

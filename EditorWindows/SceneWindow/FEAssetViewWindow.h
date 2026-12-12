@@ -9,6 +9,7 @@ protected:
 
 	bool bFloatingAtStart = false;
 	float FloatingSize = 0.5f;
+	void SetFloatingSizeAndPositionAtStart();
 
 	static FEScene* CreateViewScene(const std::string& Name);
 	void DeleteViewScene();
@@ -18,6 +19,8 @@ protected:
 
 	FEEntity* AddViewLight(const glm::vec3& Rotation, float Intensity);
 	void AddViewSkyDome();
+
+	static void ShowToolTipWithPadding(const char* Text);
 public:
 	void Render() override;
 };

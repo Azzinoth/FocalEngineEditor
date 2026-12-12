@@ -170,15 +170,13 @@ void FEEditorMaterialNode::Draw()
 	}
 	
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(15, 15));
-	//if (ImGui::BeginPopup("##context_menu"))
-	//{
-	//	/*if (ImGui::MenuItem("Remove float node"))
-	//	{
-	//		bShouldBeDestroyed = true;
-	//	}*/
+	if (SocketUnderContextMenu != nullptr && ImGui::BeginPopup("##context_menu"))
+	{
+		if (ImGui::MenuItem("Break socket connections", nullptr, false, !SocketUnderContextMenu->GetConnectedSockets().empty()))
+			ParentArea->TryToDisconnect(this, SocketUnderContextMenu->GetID());
 
-	//	ImGui::EndPopup();
-	//}
+		ImGui::EndPopup();
+	}
 
 	ImGui::PopStyleVar();
 }
@@ -310,7 +308,8 @@ bool FEEditorMaterialNode::CanConnect(NodeSocket* OwnSocket, NodeSocket* Candida
 
 bool FEEditorMaterialNode::OpenContextMenu()
 {
-	bContextMenu = true;
+	SocketUnderContextMenu = ParentArea->GetHoveredSocket();
+	bContextMenu = SocketUnderContextMenu != nullptr;
 	return true;
 }
 

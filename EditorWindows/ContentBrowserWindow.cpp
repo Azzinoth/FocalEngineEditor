@@ -3,6 +3,7 @@
 #include "VolumetricTextureViewWindow.h"
 #include "MeshViewWindow.h"
 #include "GameModelEditorWindow.h"
+#include "MaterialEditorWindow.h"
 #include "../FEEditor.h"
 using namespace FocalEngine;
 
@@ -957,7 +958,7 @@ void FEEditorContentBrowserWindow::OpenItem(FEObject* Item)
 	}
 	else if (Item->GetType() == FE_MATERIAL)
 	{
-		EDITOR_MATERIAL_WINDOW.Show(RESOURCE_MANAGER.GetMaterial(Item->GetID()));
+		MaterialEditorWindow::Open(RESOURCE_MANAGER.GetMaterial(Item->GetID()));
 	}
 	else if (Item->GetType() == FE_GAMEMODEL)
 	{

@@ -116,19 +116,30 @@ void FEAssetViewWindow::AddViewSkyDome()
 	SkyDomeEntity->AddComponent<FESkyDomeComponent>();
 }
 
+void FEAssetViewWindow::ShowToolTipWithPadding(const char* Text)
+{
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));
+	ShowToolTip(Text);
+	ImGui::PopStyleVar();
+}
+
+void FEAssetViewWindow::SetFloatingSizeAndPositionAtStart()
+{
+	if (!bJustAdded || !bFloatingAtStart)
+		return;
+
+	const ImGuiViewport* EditorViewport = ImGui::GetMainViewport();
+	Size = ImVec2(EditorViewport->Size.x * FloatingSize, EditorViewport->Size.y * FloatingSize);
+	Position = ImVec2(EditorViewport->Pos.x + (EditorViewport->Size.x - Size.x) / 2.0f, EditorViewport->Pos.y + (EditorViewport->Size.y - Size.y) / 2.0f);
+	bWasClosedLastFrame = true;
+	bShouldDockToCentralNode = false;
+	bFocusRequested = true;
+	bJustAdded = false;
+}
+
 void FEAssetViewWindow::Render()
 {
-	if (bJustAdded && bFloatingAtStart)
-	{
-		const ImGuiViewport* EditorViewport = ImGui::GetMainViewport();
-		Size = ImVec2(EditorViewport->Size.x * FloatingSize, EditorViewport->Size.y * FloatingSize);
-		Position = ImVec2(EditorViewport->Pos.x + (EditorViewport->Size.x - Size.x) / 2.0f, EditorViewport->Pos.y + (EditorViewport->Size.y - Size.y) / 2.0f);
-		bWasClosedLastFrame = true;
-		bShouldDockToCentralNode = false;
-		bFocusRequested = true;
-		bJustAdded = false;
-	}
-
+	SetFloatingSizeAndPositionAtStart();
 	FEEditorSceneWindow::Render();
 
 	if (!IsVisible() || Scene == nullptr || bSceneIsEditable)

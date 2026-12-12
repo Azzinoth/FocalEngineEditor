@@ -208,10 +208,10 @@ file(GLOB SceneWindow_SRC
 file(GLOB EditorWindows_SRC
 	"EditorWindows/DeletePopups.cpp"
 	"EditorWindows/DeletePopups.h"
-	"EditorWindows/EditPopups.cpp"
-	"EditorWindows/EditPopups.h"
 	"EditorWindows/GameModelEditorWindow.cpp"
 	"EditorWindows/GameModelEditorWindow.h"
+	"EditorWindows/MaterialEditorWindow.cpp"
+	"EditorWindows/MaterialEditorWindow.h"
 	"EditorWindows/MeshViewWindow.cpp"
 	"EditorWindows/MeshViewWindow.h"
 	"EditorWindows/GizmosSettingsWindow.h"

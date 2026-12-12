@@ -132,13 +132,6 @@ static void RenderFoldArrowAt(const ImVec2 Min, const ImGuiDir Direction, const 
 	ImGui::RenderArrow(DrawList, ImVec2(Min.x + Offset, Min.y + Offset), FEEditorStyle::Text, Direction);
 }
 
-static void ShowToolTipWithPadding(const char* Text)
-{
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));
-	ShowToolTip(Text);
-	ImGui::PopStyleVar();
-}
-
 static std::string GetDistanceText(const float Distance)
 {
 	char Buffer[32] = {};
