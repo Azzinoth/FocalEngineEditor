@@ -41,12 +41,17 @@ class GameModelEditorWindow : public FEAssetViewWindow
 	// ************** View **************
 	FEGameModel* PreviewGameModel = nullptr;
 	FEEntity* PreviewEntity = nullptr;
-	// LOD level that the game model has at the distance of the camera.
 	size_t LODLevelInView = 0;
 	bool bCulled = false;
 	float CameraDistance = 0.0f;
+	float StartCameraDistance = 0.0f;
+	float CameraDistanceForLODLevel = 0.0f;
+	bool bCameraStaysWhenLODLevelChanges = false;
 
 	void UpdateView();
+	void SetCameraDistance(float Distance);
+	void SetCameraDistanceForLODLevel(float Distance);
+	void ShowLODLevel(size_t LevelIndex);
 	// ************** View END **************
 
 	const float MaterialCardHeight = 92.0f;

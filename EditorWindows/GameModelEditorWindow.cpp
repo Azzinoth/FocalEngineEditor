@@ -132,6 +132,13 @@ static void RenderFoldArrowAt(const ImVec2 Min, const ImGuiDir Direction, const 
 	ImGui::RenderArrow(DrawList, ImVec2(Min.x + Offset, Min.y + Offset), FEEditorStyle::Text, Direction);
 }
 
+static void ShowToolTipWithPadding(const char* Text)
+{
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));
+	ShowToolTip(Text);
+	ImGui::PopStyleVar();
+}
+
 static std::string GetDistanceText(const float Distance)
 {
 	char Buffer[32] = {};
@@ -355,6 +362,7 @@ void GameModelEditorWindow::SetUsingLevels(const bool bUseLevels)
 
 		UpdatedBillboardMaterial = nullptr;
 		TemporaryModel->SetBillboardMaterial(nullptr);
+		bCameraStaysWhenLODLevelChanges = false;
 	}
 
 	TemporaryModel->SetUsingLOD(bUseLevels);
@@ -414,7 +422,6 @@ void GameModelEditorWindow::ApplyChanges()
 	PREVIEW_MANAGER.CreateGameModelPreview(GameModelID);
 }
 
-// The view draws the level that the game model has at the distance of the camera, with scale of the game model.
 void GameModelEditorWindow::UpdateView()
 {
 	FEEntity* ViewCamera = CAMERA_SYSTEM.GetMainCamera(Scene);
@@ -424,16 +431,21 @@ void GameModelEditorWindow::UpdateView()
 	// Game model is at the origin of the scene.
 	const glm::vec3 CameraPosition = ViewCamera->GetComponent<FETransformComponent>().GetPosition(FE_WORLD_SPACE);
 	CameraDistance = glm::length(CameraPosition);
+	if (StartCameraDistance == 0.0f)
+		StartCameraDistance = CameraDistance;
+
+	if (!bCameraStaysWhenLODLevelChanges)
+		CameraDistanceForLODLevel = CameraDistance;
 
 	LODLevelInView = 0;
 	if (TemporaryModel->IsUsingLOD())
 	{
 		const size_t LevelCount = GetLevelCount();
-		while (LODLevelInView + 1 < LevelCount && CameraDistance > TemporaryModel->GetLODMaxDrawDistance(LODLevelInView))
+		while (LODLevelInView + 1 < LevelCount && CameraDistanceForLODLevel > TemporaryModel->GetLODMaxDrawDistance(LODLevelInView))
 			LODLevelInView++;
 	}
 
-	bCulled = CameraDistance > TemporaryModel->GetCullDistance();
+	bCulled = CameraDistanceForLODLevel > TemporaryModel->GetCullDistance();
 	const bool bBillboard = TemporaryModel->IsUsingLOD() && TemporaryModel->IsLODBillboard(LODLevelInView);
 	FEMesh* Mesh = TemporaryModel->GetLODMesh(LODLevelInView);
 	FEMaterial* Material = bBillboard ? TemporaryModel->GetBillboardMaterial() : TemporaryModel->GetMaterial();
@@ -454,39 +466,116 @@ void GameModelEditorWindow::UpdateView()
 	PreviewTransform.SetRotation(glm::vec3(0.0f, Rotation, 0.0f));
 }
 
-// What is in the view now, as a line over its left top corner.
+void GameModelEditorWindow::SetCameraDistance(const float Distance)
+{
+	FEEntity* ViewCamera = CAMERA_SYSTEM.GetMainCamera(Scene);
+	if (ViewCamera == nullptr || !ViewCamera->HasComponent<FENativeScriptComponent>())
+		return;
+
+	FENativeScriptComponent& CameraScript = ViewCamera->GetComponent<FENativeScriptComponent>();
+	glm::vec3 Target = glm::vec3(0.0f);
+	CameraScript.GetVariableValue("TargetPosition", Target);
+	const glm::vec3 Direction = glm::normalize(ViewCamera->GetComponent<FETransformComponent>().GetPosition(FE_WORLD_SPACE) - Target);
+	// Camera turns around Target and the game model is at the origin: length(Target + Direction * X) = Distance.
+	const float Along = glm::dot(Target, Direction);
+	const float Root = Along * Along - glm::dot(Target, Target) + Distance * Distance;
+	CameraScript.SetVariableValue("DistanceToModel", std::max(0.01f, sqrtf(std::max(0.0f, Root)) - Along));
+}
+
+void GameModelEditorWindow::SetCameraDistanceForLODLevel(const float Distance)
+{
+	if (bCameraStaysWhenLODLevelChanges)
+	{
+		CameraDistanceForLODLevel = Distance;
+	}
+	else
+	{
+		SetCameraDistance(Distance);
+	}
+}
+
+void GameModelEditorWindow::ShowLODLevel(const size_t LevelIndex)
+{
+	if (LevelIndex > 0)
+	{
+		SetCameraDistanceForLODLevel(TemporaryModel->GetLODMaxDrawDistance(LevelIndex - 1) * 1.001f + 0.001f);
+	}
+	else
+	{
+		SetCameraDistanceForLODLevel(std::min(StartCameraDistance, TemporaryModel->GetLODMaxDrawDistance(0) * 0.9f));
+	}
+}
+
 void GameModelEditorWindow::RenderLODLevelInView(const ImVec2 Min)
 {
-	const bool bBillboard = TemporaryModel->IsUsingLOD() && TemporaryModel->IsLODBillboard(LODLevelInView);
+	const bool bUsingLOD = TemporaryModel->IsUsingLOD();
+	const bool bBillboard = bUsingLOD && TemporaryModel->IsLODBillboard(LODLevelInView);
+	const size_t LevelCount = bUsingLOD ? GetLevelCount() : 0;
 	FEMesh* Mesh = TemporaryModel->GetLODMesh(LODLevelInView);
-
-	std::string Text = "Mesh";
-	if (bCulled)
-	{
-		Text = "Not drawn, camera is farther than the cull distance";
-	}
-	else if (bBillboard)
-	{
-		Text = "Billboard";
-	}
-	else if (TemporaryModel->IsUsingLOD())
-	{
-		Text = "LOD " + std::to_string(LODLevelInView);
-	}
-
-	if (!bCulled && !bBillboard && Mesh != nullptr)
-		Text += "   " + GetNumberWithSeparators(Mesh->GetVertexCount() / 3) + " triangles";
-
-	Text += "   camera at " + GetDistanceText(CameraDistance);
-
-	ImU32 Color = bBillboard ? BillboardLevelColor : LevelColors[LODLevelInView];
-	if (bCulled)
-		Color = FEEditorStyle::TextDisabled;
-
 	ImDrawList* DrawList = ImGui::GetWindowDrawList();
-	DrawList->AddRectFilled(Min, ImVec2(Min.x + GetTextWidth(Text, SmallFontSize) + 44.0f, Min.y + 34.0f), FEEditorStyle::Dim, 6.0f);
-	DrawList->AddRectFilled(ImVec2(Min.x + 12.0f, Min.y + 11.0f), ImVec2(Min.x + 24.0f, Min.y + 23.0f), Color, 3.0f);
-	RenderTextAt(ImVec2(Min.x + 32.0f, Min.y + 9.0f), FEEditorStyle::Text, Text, SmallFontSize);
+
+	float X = Min.x;
+	for (size_t i = 0; i < LevelCount; i++)
+	{
+		const std::string Title = TemporaryModel->IsLODBillboard(i) ? "Billboard" : "LOD " + std::to_string(i);
+		const ImU32 LevelColor = TemporaryModel->IsLODBillboard(i) ? BillboardLevelColor : LevelColors[i];
+		const bool bInView = i == LODLevelInView && !bCulled;
+		const float Width = GetTextWidth(Title, SmallFontSize) + (bInView ? 28.0f : 44.0f);
+		const ImVec2 SegmentMin = ImVec2(X, Min.y);
+		const ImVec2 SegmentMax = ImVec2(X + Width, Min.y + 34.0f);
+
+		ImGui::SetCursorScreenPos(SegmentMin);
+		ImGui::PushID(static_cast<int>(i));
+		if (ImGui::InvisibleButton("##ShowLODLevel", ImVec2(Width, 34.0f)))
+			ShowLODLevel(i);
+		ImGui::PopID();
+		const bool bHovered = ImGui::IsItemHovered();
+		if (!bInView)
+			ShowToolTipWithPadding(bCameraStaysWhenLODLevelChanges ? "Show this LOD level, the camera stays" : "Move the camera to this LOD level");
+
+		ImDrawFlags Corners = ImDrawFlags_RoundCornersNone;
+		if (i == 0)
+			Corners |= ImDrawFlags_RoundCornersLeft;
+
+		if (i + 1 == LevelCount)
+			Corners |= ImDrawFlags_RoundCornersRight;
+
+		// The level that is in the view is filled with its color.
+		if (bInView)
+		{
+			DrawList->AddRectFilled(SegmentMin, SegmentMax, LevelColor, 6.0f, Corners);
+			RenderTextAt(ImVec2(X + 14.0f, Min.y + 9.0f), FEEditorStyle::TextOnAccent, Title, SmallFontSize);
+		}
+		else
+		{
+			DrawList->AddRectFilled(SegmentMin, SegmentMax, bHovered ? FEEditorStyle::ButtonHovered : OverlayColor, 6.0f, Corners);
+			DrawList->AddRectFilled(ImVec2(X + 14.0f, Min.y + 12.0f), ImVec2(X + 24.0f, Min.y + 22.0f), LevelColor, 2.0f);
+			RenderTextAt(ImVec2(X + 30.0f, Min.y + 9.0f), bHovered ? FEEditorStyle::Text : FEEditorStyle::TextMuted, Title, SmallFontSize);
+		}
+
+		X += Width + 1.0f;
+	}
+
+	if (bUsingLOD)
+		X += 8.0f;
+
+	std::string Text = bUsingLOD ? "" : "Mesh   ";
+	if (bCulled)
+	{
+		Text = "Not drawn after " + GetDistanceText(TemporaryModel->GetCullDistance()) + "   ";
+	}
+	else if (!bBillboard && Mesh != nullptr)
+	{
+		Text += GetNumberWithSeparators(Mesh->GetVertexCount() / 3) + " triangles   ";
+	}
+
+	// Distance of the LOD level is named when it is not the distance of the camera.
+	const std::string LODDistanceText = bCameraStaysWhenLODLevelChanges ? "as seen from " + GetDistanceText(CameraDistanceForLODLevel) + "   " : "";
+	const float LODDistanceX = X + 14.0f + GetTextWidth(Text, SmallFontSize);
+	Text += LODDistanceText + "camera at " + GetDistanceText(CameraDistance);
+	DrawList->AddRectFilled(ImVec2(X, Min.y), ImVec2(X + GetTextWidth(Text, SmallFontSize) + 28.0f, Min.y + 34.0f), FEEditorStyle::Dim, 6.0f);
+	RenderTextAt(ImVec2(X + 14.0f, Min.y + 9.0f), FEEditorStyle::Text, Text, SmallFontSize);
+	RenderTextAt(ImVec2(LODDistanceX, Min.y + 9.0f), FEEditorStyle::Accent, LODDistanceText, SmallFontSize);
 }
 
 void GameModelEditorWindow::RenderMaterialCard(const ImVec2 Min, const float Width)
@@ -601,10 +690,7 @@ void GameModelEditorWindow::RenderLevelRow(const size_t LevelIndex, const ImVec2
 	{
 		ButtonX -= ButtonHeight;
 		bRemoveRequested = RenderTrashButtonAt("##RemoveLevel", ImVec2(ButtonX, ButtonY), ButtonHeight);
-		// Scene window has no padding, a tooltip needs it.
-		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));
-		ShowToolTip("Remove this level");
-		ImGui::PopStyleVar();
+		ShowToolTipWithPadding("Remove this level");
 		ButtonX -= 8.0f;
 	}
 
@@ -629,7 +715,6 @@ void GameModelEditorWindow::RenderLevelRow(const size_t LevelIndex, const ImVec2
 	}
 }
 
-// Shows what part of the distance every level has and where the camera is.
 void GameModelEditorWindow::RenderDistanceBar(const ImVec2 Min, const ImVec2 Size)
 {
 	const size_t LevelCount = GetLevelCount();
@@ -670,9 +755,32 @@ void GameModelEditorWindow::RenderDistanceBar(const ImVec2 Min, const ImVec2 Siz
 		LastTextEnd = TextX + TextWidth;
 	}
 
-	const float CameraX = floorf(Min.x + Size.x * std::min(CameraDistance, CullDistance) / CullDistance);
-	DrawList->AddTriangleFilled(ImVec2(CameraX - 7.0f, Min.y - 14.0f), ImVec2(CameraX + 7.0f, Min.y - 14.0f), ImVec2(CameraX, Min.y - 3.0f), FEEditorStyle::Text);
-	DrawList->AddLine(ImVec2(CameraX, Min.y - 3.0f), ImVec2(CameraX, Min.y + Size.y), FEEditorStyle::Text);
+	// Distance is changed with a press or a drag on the bar.
+	ImGui::SetCursorScreenPos(ImVec2(Min.x, Min.y - 8.0f));
+	ImGui::InvisibleButton("##DistanceBar", ImVec2(Size.x, Size.y + 16.0f));
+	const bool bHovered = ImGui::IsItemHovered();
+	const bool bDragged = ImGui::IsItemActive();
+	if (bHovered || bDragged)
+		ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+
+	if (bDragged)
+		SetCameraDistanceForLODLevel(std::clamp((ImGui::GetMousePos().x - Min.x) / Size.x, 0.002f, 1.0f) * CullDistance);
+
+	const ImVec2 Handle = ImVec2(floorf(Min.x + Size.x * std::min(CameraDistanceForLODLevel, CullDistance) / CullDistance), Min.y + Size.y / 2.0f);
+	DrawList->AddCircleFilled(Handle, 10.0f, FEEditorStyle::Background);
+	DrawList->AddCircleFilled(Handle, bHovered || bDragged ? 8.0f : 7.0f, FEEditorStyle::Text);
+	if (!bDragged)
+		return;
+
+	// Distance is written next to the handle, at its left if there is no place at its right.
+	const std::string Text = GetDistanceText(CameraDistanceForLODLevel);
+	const float TextWidth = GetTextWidth(Text, SmallFontSize);
+	const float TextX = Handle.x + 24.0f + TextWidth > Min.x + Size.x ? Handle.x - 24.0f - TextWidth : Handle.x + 24.0f;
+	const ImVec2 TextMin = ImVec2(TextX - 8.0f, Handle.y - SmallFontSize / 2.0f - 5.0f);
+	const ImVec2 TextMax = ImVec2(TextX + TextWidth + 8.0f, Handle.y + SmallFontSize / 2.0f + 4.0f);
+	DrawList->AddRectFilled(TextMin, TextMax, FEEditorStyle::Background, 4.0f);
+	DrawList->AddRect(TextMin, TextMax, FEEditorStyle::ButtonBorder, 4.0f);
+	RenderTextAt(ImVec2(TextX, Handle.y - SmallFontSize / 2.0f - 1.0f), FEEditorStyle::Text, Text, SmallFontSize);
 }
 
 float GameModelEditorWindow::GetSettingsHeight()
@@ -772,7 +880,6 @@ void GameModelEditorWindow::RenderSettings(const ImVec2 Min, const float Width)
 	}
 }
 
-// One line: word Settings, material, levels and an arrow.
 float GameModelEditorWindow::RenderFoldedSettings(const ImVec2 Min, const bool bMeasure)
 {
 	const size_t LevelCount = GetLevelCount();
@@ -856,7 +963,23 @@ void GameModelEditorWindow::Render()
 	const ImVec2 FooterMin = ImVec2(bUsingLOD ? Content.Min.x + OverlayMargin : FooterMax.x - FooterButtonsWidth - OverlayPadding * 2.0f, FooterMax.y - 84.0f);
 	DrawList->AddRectFilled(FooterMin, FooterMax, OverlayColor, 8.0f);
 	if (bUsingLOD)
-		RenderDistanceBar(ImVec2(FooterMin.x + OverlayPadding, FooterMin.y + 26.0f), ImVec2(FooterMax.x - FooterMin.x - FooterButtonsWidth - OverlayPadding * 3.0f, 22.0f));
+	{
+		// What a drag on the distance bar and a click on a LOD level change.
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 7.0f));
+		ImGui::SetCursorScreenPos(ImVec2(FooterMin.x + OverlayPadding, FooterMin.y + 37.0f - ImGui::GetFrameHeight() / 2.0f));
+		if (RenderSwitchButton("Camera", !bCameraStaysWhenLODLevelChanges, ImDrawFlags_RoundCornersLeft))
+			bCameraStaysWhenLODLevelChanges = false;
+		ShowToolTipWithPadding("A drag on the bar and a click on a LOD level move the camera");
+
+		ImGui::SameLine(0.0f, 0.0f);
+		if (RenderSwitchButton("LOD only", bCameraStaysWhenLODLevelChanges, ImDrawFlags_RoundCornersRight))
+			bCameraStaysWhenLODLevelChanges = true;
+		const float BarX = ImGui::GetItemRectMax().x + 20.0f;
+		ShowToolTipWithPadding("A drag on the bar and a click on a LOD level change only the LOD level, the camera stays");
+		ImGui::PopStyleVar();
+
+		RenderDistanceBar(ImVec2(BarX, FooterMin.y + 26.0f), ImVec2(FooterMax.x - BarX - FooterButtonsWidth - OverlayPadding * 2.0f, 22.0f));
+	}
 
 	const ImVec2 FooterButtonsMin = ImVec2(FooterMax.x - OverlayPadding - FooterButtonsWidth, FooterMin.y + 23.0f);
 	const bool bCancel = RenderButtonAt("##Cancel", "Cancel", FooterButtonsMin, FooterButtonSize, ImGui::GetFontSize());

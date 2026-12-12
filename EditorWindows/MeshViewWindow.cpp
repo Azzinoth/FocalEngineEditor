@@ -238,14 +238,16 @@ void MeshViewWindow::Render()
 		return;
 
 	FEEntity* ViewCamera = CAMERA_SYSTEM.GetMainCamera(Scene);
-	// Points of vertices are on the surface, so they are drawn a little closer to the camera to not be hidden by it.
-	// Scale around position of the camera does that without moving them on the screen.
-	if (ViewCamera != nullptr && VerticesEntity != nullptr && VerticesEntity->IsVisible())
+	// Wireframe and points of vertices are on the surface, so we should draw them a little closer to the camera.
+	const std::pair<FEEntity*, float> DepthBiases[] = { { WireframeEntity, 0.002f }, { VerticesEntity, 0.008f } };
+	for (const std::pair<FEEntity*, float>& DepthBias : DepthBiases)
 	{
-		const float DepthBias = 0.008f;
-		FETransformComponent& PointsTransform = VerticesEntity->GetComponent<FETransformComponent>();
-		PointsTransform.SetScale(glm::vec3(1.0f - DepthBias));
-		PointsTransform.SetPosition(ViewCamera->GetComponent<FETransformComponent>().GetPosition(FE_WORLD_SPACE) * DepthBias);
+		if (ViewCamera == nullptr || DepthBias.first == nullptr || !DepthBias.first->IsVisible())
+			continue;
+
+		FETransformComponent& Transform = DepthBias.first->GetComponent<FETransformComponent>();
+		Transform.SetScale(glm::vec3(1.0f - DepthBias.second));
+		Transform.SetPosition(ViewCamera->GetComponent<FETransformComponent>().GetPosition(FE_WORLD_SPACE) * DepthBias.second);
 	}
 
 	ImGui::PushFont(nullptr, 15.0f);
