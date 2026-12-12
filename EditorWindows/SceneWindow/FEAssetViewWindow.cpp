@@ -121,8 +121,8 @@ void FEAssetViewWindow::Render()
 	if (bJustAdded && bFloatingAtStart)
 	{
 		const ImGuiViewport* EditorViewport = ImGui::GetMainViewport();
-		Size = ImVec2(EditorViewport->Size.x / 2.0f, EditorViewport->Size.y / 2.0f);
-		Position = ImVec2(EditorViewport->Pos.x + EditorViewport->Size.x / 4.0f, EditorViewport->Pos.y + EditorViewport->Size.y / 4.0f);
+		Size = ImVec2(EditorViewport->Size.x * FloatingSize, EditorViewport->Size.y * FloatingSize);
+		Position = ImVec2(EditorViewport->Pos.x + (EditorViewport->Size.x - Size.x) / 2.0f, EditorViewport->Pos.y + (EditorViewport->Size.y - Size.y) / 2.0f);
 		bWasClosedLastFrame = true;
 		bShouldDockToCentralNode = false;
 		bFocusRequested = true;

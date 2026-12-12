@@ -8,6 +8,7 @@ protected:
 	FEAssetViewWindow(FEScene* Scene);
 
 	bool bFloatingAtStart = false;
+	float FloatingSize = 0.5f;
 
 	static FEScene* CreateViewScene(const std::string& Name);
 	void DeleteViewScene();

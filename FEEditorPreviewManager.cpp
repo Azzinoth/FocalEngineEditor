@@ -265,42 +265,6 @@ void FEEditorPreviewManager::CreateGameModelPreview(const FEUUID& GameModelID)
 	CheckAndUpdateIfNeededPrefabPreview(GameModelID);
 }
 
-void FEEditorPreviewManager::CreateGameModelPreview(const FEGameModel* GameModel, FETexture** ResultingTexture)
-{
-	if (GameModel == nullptr)
-		return;
-
-	PreviewGameModel->Mesh = GameModel->Mesh;
-	PreviewGameModel->Material = GameModel->Material;
-	PreviewEntity->GetComponent<FEGameModelComponent>().SetReceivingShadows(false);
-
-	BeforePreviewActions();
-
-	FEAABB MeshAABB = PreviewEntity->GetComponent<FEGameModelComponent>().GetGameModel()->Mesh->GetAABB();
-	MeshAABB = MeshAABB.Transform(PreviewEntity->GetComponent<FETransformComponent>().GetWorldMatrix());
-	const glm::vec3 Min = MeshAABB.GetMin();
-	const glm::vec3 Max = MeshAABB.GetMax();
-
-	const float XSize = sqrt((Max.x - Min.x) * (Max.x - Min.x));
-	const float YSize = sqrt((Max.y - Min.y) * (Max.y - Min.y));
-	const float ZSize = sqrt((Max.z - Min.z) * (Max.z - Min.z));
-
-	// Invert center point to get required translation vector for centering mesh at origin
-	PreviewEntity->GetComponent<FETransformComponent>().SetPosition(-glm::vec3(Max.x - XSize / 2.0f, Max.y - YSize / 2.0f, Max.z - ZSize / 2.0f));
-	LocalCameraEntity->GetComponent<FETransformComponent>().SetPosition(glm::vec3(0.0, 0.0, std::max(std::max(XSize, YSize), ZSize) * 1.75f));
-	CAMERA_SYSTEM.IndividualUpdate(LocalCameraEntity, 0.0);
-
-	RENDERER.Render(PreviewScene);
-
-	AfterPreviewActions();
-
-	FETexture* CameraResult = RENDERER.GetCameraResult(LocalCameraEntity);
-	if (CameraResult != nullptr)
-		*ResultingTexture = RESOURCE_MANAGER.CreateCopyOfTexture(CameraResult);
-
-	CheckAndUpdateIfNeededPrefabPreview(GameModel->GetID());
-}
-
 void FEEditorPreviewManager::CheckAndUpdateIfNeededPrefabPreview(const FEUUID& GameModelIDThatWasChanged)
 {
 	FEGameModel* GameModelThatWasChanged = RESOURCE_MANAGER.GetGameModel(GameModelIDThatWasChanged);

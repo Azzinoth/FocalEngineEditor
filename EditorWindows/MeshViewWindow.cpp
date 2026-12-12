@@ -1,6 +1,6 @@
 #include "MeshViewWindow.h"
 #include "TextureViewWindow.h"
-#include "EditPopups.h"
+#include "GameModelEditorWindow.h"
 #include "../FEEditor.h"
 #include "../FEEditorResourceIDs.h"
 
@@ -554,7 +554,7 @@ float MeshViewWindow::RenderStatusBar(FEMesh* Mesh)
 		for (size_t i = 0; i < UsedBy.size(); i++)
 		{
 			if (ImGui::MenuItem((UsedBy[i]->GetName() + "##" + UNIQUE_ID.ToString(UsedBy[i]->GetID())).c_str()))
-				EditGameModelPopup::GetInstance().Show(UsedBy[i]);
+				GameModelEditorWindow::Open(UsedBy[i]);
 		}
 
 		ImGui::EndPopup();

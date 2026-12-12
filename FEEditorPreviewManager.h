@@ -15,7 +15,7 @@ class FEEditorPreviewManager
 	friend class SelectMeshPopUp;
 	friend class SelectMaterialPopUp;
 	friend class SelectGameModelPopUp;
-	friend class EditGameModelPopup;
+	friend class GameModelEditorWindow;
 	friend class EditMaterialWindow;
 	friend class DeleteMaterialPopup;
 	friend class DeleteGameModelPopup;
@@ -63,7 +63,6 @@ private:
 	FETexture* GetMaterialPreview(const FEUUID& MaterialID);
 
 	void CreateGameModelPreview(const FEUUID& GameModelID);
-	void CreateGameModelPreview(const FEGameModel* GameModel, FETexture** ResultingTexture);
 	FETexture* GetGameModelPreview(const FEUUID& GameModelID);
 	void UpdateAllGameModelPreviews();
 
