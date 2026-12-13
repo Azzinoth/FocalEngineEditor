@@ -86,6 +86,7 @@ class FEEditorInspectorWindow
     static void AddVirtualUIComponent(FEEntity* Entity);
 	static void AddNativeScriptComponent(FEEntity* Entity);
 	static void AddVolumeComponent(FEEntity* Entity);
+	static void AddParticleComponent(FEEntity* Entity);
 public:
     SINGLETON_PUBLIC_PART(FEEditorInspectorWindow)
 };

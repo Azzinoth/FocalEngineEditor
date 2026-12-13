@@ -17,6 +17,7 @@ FEEditorInspectorWindow::FEEditorInspectorWindow()
 	AddComponentHandlers[typeid(FEVirtualUIComponent)] = &FEEditorInspectorWindow::AddVirtualUIComponent;
 	AddComponentHandlers[typeid(FENativeScriptComponent)] = &FEEditorInspectorWindow::AddNativeScriptComponent;
 	AddComponentHandlers[typeid(FEVolumeComponent)] = &FEEditorInspectorWindow::AddVolumeComponent;
+	AddComponentHandlers[typeid(FEParticleComponent)] = &FEEditorInspectorWindow::AddParticleComponent;
 
 	RemoveComponentHandlers[typeid(FECameraComponent)] = [](FEEntity* ParentEntity) -> void {
 		ParentEntity->RemoveComponent<FECameraComponent>();
@@ -50,6 +51,9 @@ FEEditorInspectorWindow::FEEditorInspectorWindow()
 	};
 	RemoveComponentHandlers[typeid(FEVolumeComponent)] = [](FEEntity* ParentEntity) -> void {
 		ParentEntity->RemoveComponent<FEVolumeComponent>();
+	};
+	RemoveComponentHandlers[typeid(FEParticleComponent)] = [](FEEntity* ParentEntity) -> void {
+		ParentEntity->RemoveComponent<FEParticleComponent>();
 	};
 }
 
@@ -1697,6 +1701,22 @@ void FEEditorInspectorWindow::Render()
 			DisplayVolumeProperties(EntitySelected);
 	}
 
+	if (EntitySelected->HasComponent<FEParticleComponent>())
+	{
+		if (RenderComponentDeleteButton(EntitySelected, COMPONENTS_TOOL.GetComponentInfo<FEParticleComponent>()))
+		{
+			ImGui::PopStyleVar();
+			ImGui::End();
+			return;
+		}
+
+		if (RenderComponentHeader("Particle", typeid(FEParticleComponent)))
+		{
+			FEParticleEffect* ParticleEffect = EntitySelected->GetComponent<FEParticleComponent>().GetParticleEffect();
+			ImGui::TextUnformatted(ParticleEffect == nullptr ? "No particle effect" : ParticleEffect->GetName().c_str());
+		}
+	}
+
 	if (EntitySelected->HasComponent<FEPrefabInstanceComponent>())
 	{
 		if (RenderComponentDeleteButton(EntitySelected, COMPONENTS_TOOL.GetComponentInfo<FEPrefabInstanceComponent>()))
@@ -3072,6 +3092,11 @@ void FEEditorInspectorWindow::AddNativeScriptComponent(FEEntity* Entity)
 void FEEditorInspectorWindow::AddVolumeComponent(FEEntity* Entity)
 {
 	Entity->AddComponent<FEVolumeComponent>();
+}
+
+void FEEditorInspectorWindow::AddParticleComponent(FEEntity* Entity)
+{
+	Entity->AddComponent<FEParticleComponent>();
 }
 
 template<typename T>
