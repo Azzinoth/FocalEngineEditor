@@ -70,6 +70,9 @@ void FEEditorSceneGraphWindow::InitializeResources()
 	VolumeIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/VolumetricSceneGraphIcon.png", "VolumetricSceneGraphIcon");
 	RESOURCE_MANAGER.SetTag(VolumeIcon, EDITOR_RESOURCE_TAG);
 
+	ParticleIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/ParticleSceneGraphIcon.png", "ParticleSceneGraphIcon");
+	RESOURCE_MANAGER.SetTag(ParticleIcon, EDITOR_RESOURCE_TAG);
+
 	TagIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/TagSceneGraphIcon.png", "TagSceneGraphIcon");
 	RESOURCE_MANAGER.SetTag(TagIcon, EDITOR_RESOURCE_TAG);
 
@@ -326,6 +329,24 @@ void FEEditorSceneGraphWindow::InitializeResources()
 		return false;
 	};
 	SceneGraphUI->AddNodeWidget(VolumeComponentIndicator);
+
+	ParticleComponentIndicator.Icon = ParticleIcon->GetTextureID();
+	ParticleComponentIndicator.bIsInteractive = false;
+	ParticleComponentIndicator.bIsVisibleByDefault = false;
+	ParticleComponentIndicator.TooltipText = "Particle component";
+	ParticleComponentIndicator.IconColor = FEEditorStyle::ToVec4(FEEditorStyle::GetComponentColor(typeid(FEParticleComponent)));
+
+	ParticleComponentIndicator.IsVisiblePredicate = [](SceneGraphUI::NodeHandle Node) -> bool {
+		FEEntity* CurrentEntity = Node.As<FENaiveSceneGraphNode>()->GetEntity();
+		if (CurrentEntity == nullptr)
+			return false;
+
+		if (CurrentEntity->HasComponent<FEParticleComponent>())
+			return true;
+
+		return false;
+	};
+	SceneGraphUI->AddNodeWidget(ParticleComponentIndicator);
 
 	VisibilityToggleWidget.Icon = VisibilityOnIcon->GetTextureID();
 	VisibilityToggleWidget.DynamicIconProvider = [this](SceneGraphUI::NodeHandle Node) -> ImTextureID {
@@ -638,6 +659,9 @@ FETexture* FEEditorSceneGraphWindow::GetComponentIcon(const std::type_info& Comp
 
 	if (ComponentType == typeid(FEVolumeComponent))
 		return VolumeIcon;
+
+	if (ComponentType == typeid(FEParticleComponent))
+		return ParticleIcon;
 
 	if (ComponentType == typeid(FELineComponent))
 		return LineIcon;

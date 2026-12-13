@@ -26,6 +26,7 @@ class FEEditorSceneGraphWindow
 	FETexture* PointCloudIcon = nullptr;
 	FETexture* NativeScriptIcon = nullptr;
 	FETexture* VolumeIcon = nullptr;
+	FETexture* ParticleIcon = nullptr;
 	FETexture* TagIcon = nullptr;
 
     FETexture* VisibilityOnIcon = nullptr;
@@ -80,6 +81,7 @@ class FEEditorSceneGraphWindow
     SceneGraphUI::NodeWidget PointCloudComponentIndicator;
     SceneGraphUI::NodeWidget NativeScriptComponentIndicator;
     SceneGraphUI::NodeWidget VolumeComponentIndicator;
+    SceneGraphUI::NodeWidget ParticleComponentIndicator;
 
     SceneGraphUI::NodeWidget VisibilityToggleWidget;
 public:

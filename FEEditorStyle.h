@@ -53,6 +53,7 @@ namespace FEEditorStyle
 	constexpr ImU32 TypeScene = IM_COL32(0xE0, 0x6A, 0xA8, 255);
 	constexpr ImU32 TypeAssetPackage = IM_COL32(0xB0, 0x90, 0x70, 255);
 	constexpr ImU32 TypeNativeScriptModule = IM_COL32(0x9A, 0xA8, 0xC0, 255);
+	constexpr ImU32 TypeParticleEffect = IM_COL32(0xFE, 0x9C, 0xB8, 255);
 
 	// Components that have no resource type of their own, the others take the color of their resource type.
 	constexpr ImU32 ComponentCamera = IM_COL32(0xE8, 0x7A, 0x6A, 255);
@@ -101,6 +102,7 @@ namespace FEEditorStyle
 			case FE_SCENE: return TypeScene;
 			case FE_ASSET_PACKAGE: return TypeAssetPackage;
 			case FE_NATIVE_SCRIPT_MODULE: return TypeNativeScriptModule;
+			case FE_PARTICLE_EFFECT: return TypeParticleEffect;
 			default: return TextDisabled;
 		}
 	}
@@ -121,6 +123,7 @@ namespace FEEditorStyle
 			case FE_SCENE: return "Scene";
 			case FE_ASSET_PACKAGE: return "Asset package";
 			case FE_NATIVE_SCRIPT_MODULE: return "Script module";
+			case FE_PARTICLE_EFFECT: return "Particle effect";
 			case FE_SCENE_GRAPH_NODE: return "Entity";
 			default: return "";
 		}
@@ -140,6 +143,9 @@ namespace FEEditorStyle
 
 		if (ComponentType == typeid(FEPrefabInstanceComponent))
 			return GetTypeColor(FE_PREFAB);
+
+		if (ComponentType == typeid(FEParticleComponent))
+			return GetTypeColor(FE_PARTICLE_EFFECT);
 
 		if (ComponentType == typeid(FECameraComponent))
 			return ComponentCamera;

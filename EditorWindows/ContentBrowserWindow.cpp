@@ -467,6 +467,9 @@ void FEEditorContentBrowserWindow::InitializeResources()
 	NativeScriptModuleSmallIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/NativeScriptModule_ContentBrowser_32_32_Icon.png", "NativeScriptModule_Small_ContentBrowser_Icon");
 	RESOURCE_MANAGER.SetTag(NativeScriptModuleSmallIcon, EDITOR_RESOURCE_TAG);
 
+	ParticleEffectIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/ParticleEffectContentBrowserIcon.png", "ParticleEffectContentBrowserIcon");
+	RESOURCE_MANAGER.SetTag(ParticleEffectIcon, EDITOR_RESOURCE_TAG);
+
 	AllIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/allContentBrowserIcon.png", "allIcon");
 	RESOURCE_MANAGER.SetTag(AllIcon, EDITOR_RESOURCE_TAG);
 }
@@ -530,6 +533,7 @@ FETexture* FEEditorContentBrowserWindow::GetItemTypeIcon(FEObject* Item)
 		case FE_SCENE: return SceneIcon;
 		case FE_ASSET_PACKAGE: return AssetPackageSmallIcon;
 		case FE_NATIVE_SCRIPT_MODULE: return NativeScriptModuleSmallIcon;
+		case FE_PARTICLE_EFFECT: return ParticleEffectIcon;
 		default: return nullptr;
 	}
 }
@@ -646,7 +650,8 @@ void FEEditorContentBrowserWindow::RenderFilterMenu()
 		{ "Prefabs", FE_PREFAB, PrefabIcon },
 		{ "Scenes", FE_SCENE, SceneIcon },
 		{ "Asset packages", FE_ASSET_PACKAGE, AssetPackageSmallIcon },
-		{ "Script modules", FE_NATIVE_SCRIPT_MODULE, NativeScriptModuleSmallIcon }
+		{ "Script modules", FE_NATIVE_SCRIPT_MODULE, NativeScriptModuleSmallIcon },
+		{ "Particle effects", FE_PARTICLE_EFFECT, ParticleEffectIcon }
 	};
 
 	// Type filters and checkbox go to the next line when they reach name filter, that is in the right corner of the first line.
