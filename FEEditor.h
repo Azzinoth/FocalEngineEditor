@@ -3,6 +3,7 @@
 #include "EditorWindows/InspectorWindow.h"
 #include "EditorWindows/SceneWindow/FEEditorSceneWindow.h"
 #include "EditorWindows/SceneWindow/FEEditorSceneWindowManager.h"
+#include "FEEditorSceneIconManager.h"
 #include <functional>
 
 class FEEditor
@@ -69,6 +70,10 @@ public:
 	bool RestartWithProject(const std::string& ProjectFolder);
 	// Opened project is saved and editor is restarted with it at the start of the next frame.
 	void RequestSaveProjectAndRestart();
+
+	// Settings of the editor are in one file, each owner of settings has its own section.
+	Json::Value GetSettingsSection(const std::string& SectionName) const;
+	void SaveSettingsSection(const std::string& SectionName, const Json::Value& Section) const;
 private:
     SINGLETON_PRIVATE_PART(FEEditor)
 
@@ -127,6 +132,9 @@ private:
     void SetImGuiStyle();
 
 	bool bSaveProjectAndRestartRequested = false;
+
+	const std::string SettingsFilePath = "Resources/EditorSettings.txt";
+	Json::Value ReadSettingsFile() const;
 };
 
 #define EDITOR FEEditor::GetInstance()

@@ -180,6 +180,7 @@ void FEEditor::InitializeResources()
 	
 	GIZMO_MANAGER.InitializeResources();
 	SCENE_GRAPH_WINDOW.InitializeResources();
+	SCENE_ICON_MANAGER.InitializeResources();
 	CONTENT_BROWSER_WINDOW.InitializeResources();
 	INSPECTOR_WINDOW.InitializeResources();
 	
@@ -206,6 +207,7 @@ void FEEditor::AfterEngineUpdate()
 {
 	SELECTED.OnCameraUpdate();
 	GIZMO_MANAGER.Update();
+	SCENE_ICON_MANAGER.Update();
 }
 
 void FEEditor::RenderTemporaryDebugWindow()
@@ -1346,4 +1348,45 @@ void FEEditor::UpdateBeforeRender()
 bool FEEditor::HadImGuiIniFileAtStartup() const
 {
 	return bHadImGuiIniFileAtStartup;
+}
+
+Json::Value FEEditor::ReadSettingsFile() const
+{
+	Json::Value Root(Json::objectValue);
+	std::ifstream File(SettingsFilePath);
+	if (!File.is_open())
+		return Root;
+
+	const std::string FileData((std::istreambuf_iterator<char>(File)), std::istreambuf_iterator<char>());
+	JSONCPP_STRING Error;
+	Json::CharReaderBuilder Builder;
+	const std::unique_ptr<Json::CharReader> Reader(Builder.newCharReader());
+	if (!Reader->parse(FileData.c_str(), FileData.c_str() + FileData.size(), &Root, &Error) || !Root.isObject())
+	{
+		LOG.Add("FEEditor::ReadSettingsFile: Failed to read \"" + SettingsFilePath + "\"", "FE_LOG_LOADING", FE_LOG_ERROR);
+		return Json::Value(Json::objectValue);
+	}
+
+	return Root;
+}
+
+Json::Value FEEditor::GetSettingsSection(const std::string& SectionName) const
+{
+	return ReadSettingsFile()[SectionName];
+}
+
+void FEEditor::SaveSettingsSection(const std::string& SectionName, const Json::Value& Section) const
+{
+	Json::Value Root = ReadSettingsFile();
+	Root[SectionName] = Section;
+
+	std::ofstream File(SettingsFilePath);
+	if (!File.is_open())
+	{
+		LOG.Add("FEEditor::SaveSettingsSection: Failed to write \"" + SettingsFilePath + "\"", "FE_LOG_SAVING", FE_LOG_ERROR);
+		return;
+	}
+
+	Json::StreamWriterBuilder Builder;
+	File << Json::writeString(Builder, Root);
 }

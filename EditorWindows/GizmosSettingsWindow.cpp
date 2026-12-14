@@ -60,6 +60,96 @@ static void RenderGizmoIcon(ImDrawList* DrawList, const int GizmoState, const Im
 	}
 }
 
+static const float SceneIconsButtonToGizmoModesSpacing = 10.0f;
+
+static float GetSceneIconsButtonWidth()
+{
+	const float SidePadding = 12.0f;
+	const float IconSize = 20.0f;
+	const float IconToNameSpacing = 6.0f;
+	const float NameToArrowSpacing = 8.0f;
+	const float ArrowWidth = 9.0f;
+	return ceilf(SidePadding + IconSize + IconToNameSpacing + ImGui::CalcTextSize("Icons").x + NameToArrowSpacing + ArrowWidth + SidePadding);
+}
+
+static void RenderSceneIconsSettingsButton(const float Height)
+{
+	const float Width = GetSceneIconsButtonWidth();
+	const ImVec2 Min = ImGui::GetCursorScreenPos();
+	const ImVec2 Max = ImVec2(Min.x + Width, Min.y + Height);
+	const bool bListIsOpen = ImGui::IsPopupOpen("##SceneIconsList");
+	if (ImGui::InvisibleButton("##SceneIconsButton", ImVec2(Width, Height)))
+		ImGui::OpenPopup("##SceneIconsList");
+	const bool bHovered = ImGui::IsItemHovered();
+
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));
+	ShowToolTip("Icons of lights, cameras and particles in the scene");
+	ImGui::PopStyleVar();
+
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	DrawList->AddRectFilled(Min, Max, bHovered ? FEEditorStyle::ButtonHovered : FEEditorStyle::Button, 4.0f);
+	DrawList->AddRect(Min, Max, bListIsOpen ? FEEditorStyle::Accent : FEEditorStyle::ButtonBorder, 4.0f);
+
+	const float CenterY = floorf(Min.y + Height / 2.0f);
+	const ImVec2 EyeMin = ImVec2(Min.x + 12.0f, CenterY - 10.0f);
+	DrawList->AddImage(SCENE_GRAPH_WINDOW.GetVisibilityIcon(SCENE_ICON_MANAGER.bShowIcons)->GetTextureID(), EyeMin, ImVec2(EyeMin.x + 20.0f, EyeMin.y + 20.0f), ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f),
+					   SCENE_ICON_MANAGER.bShowIcons ? FEEditorStyle::Text : FEEditorStyle::TextDisabled);
+	DrawList->AddText(ImVec2(EyeMin.x + 20.0f + 6.0f, Min.y + (Height - ImGui::GetFontSize()) / 2.0f), FEEditorStyle::Text, "Icons");
+	const ImVec2 ArrowCenter = ImVec2(Max.x - 12.0f - 4.5f, CenterY + 1.0f);
+	DrawList->AddTriangleFilled(ImVec2(ArrowCenter.x - 4.5f, ArrowCenter.y - 3.0f), ImVec2(ArrowCenter.x + 4.5f, ArrowCenter.y - 3.0f), ImVec2(ArrowCenter.x, ArrowCenter.y + 3.0f), FEEditorStyle::TextMuted);
+
+	ImGui::SetNextWindowPos(ImVec2(Min.x, Max.y + 4.0f));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 12.0f));
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
+	ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
+	if (ImGui::BeginPopup("##SceneIconsList"))
+	{
+		bool bSettingsChanged = ImGui::Checkbox("Show icons", &SCENE_ICON_MANAGER.bShowIcons);
+		ImGui::Separator();
+
+		ImGui::BeginDisabled(!SCENE_ICON_MANAGER.bShowIcons);
+		for (size_t i = 0; i < SCENE_ICON_MANAGER.Groups.size(); i++)
+		{
+			FEEditorSceneIconManager::IconGroup& Group = SCENE_ICON_MANAGER.Groups[i];
+			bSettingsChanged |= ImGui::Checkbox(("##" + Group.Name).c_str(), &Group.bShown);
+			ImGui::SameLine();
+
+			const float GroupIconSize = 22.0f;
+			const ImVec2 GroupIconMin = ImVec2(ImGui::GetCursorScreenPos().x, floorf(ImGui::GetCursorScreenPos().y + (ImGui::GetFrameHeight() - GroupIconSize) / 2.0f));
+			FETexture* GroupIcon = SCENE_GRAPH_WINDOW.GetComponentIcon(*Group.ComponentType);
+			if (GroupIcon != nullptr)
+			{
+				ImGui::GetWindowDrawList()->AddImage(GroupIcon->GetTextureID(), GroupIconMin, ImVec2(GroupIconMin.x + GroupIconSize, GroupIconMin.y + GroupIconSize), ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f),
+													 SCENE_ICON_MANAGER.bShowIcons && Group.bShown ? FEEditorStyle::GetComponentColor(*Group.ComponentType) : FEEditorStyle::TextDisabled);
+			}
+
+			ImGui::Dummy(ImVec2(GroupIconSize, ImGui::GetFrameHeight()));
+			ImGui::SameLine();
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted(Group.Name.c_str());
+		}
+
+		ImGui::Separator();
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted("Size");
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(170.0f);
+		ImGui::SliderFloat("##SceneIconSize", &SCENE_ICON_MANAGER.IconSizeInPixels, FEEditorSceneIconManager::MinIconSizeInPixels, FEEditorSceneIconManager::MaxIconSizeInPixels, "%.0f px", ImGuiSliderFlags_AlwaysClamp);
+		// Size is saved when the slider is released, not on every step of a drag.
+		bSettingsChanged |= ImGui::IsItemDeactivatedAfterEdit();
+		bSettingsChanged |= ImGui::Checkbox("Always on top", &SCENE_ICON_MANAGER.bIconsAreOnTop);
+		ImGui::EndDisabled();
+
+		if (bSettingsChanged)
+			SCENE_ICON_MANAGER.SaveSettings();
+
+		ImGui::EndPopup();
+	}
+
+	ImGui::PopStyleVar(3);
+	ImGui::SameLine(0.0f, SceneIconsButtonToGizmoModesSpacing);
+}
+
 void GizmosSettingsWindow::Render()
 {
 	if (!IsVisible())
@@ -99,7 +189,7 @@ void GizmosSettingsWindow::Render()
 		Widths[i] = ceilf(SidePadding + IconAreaSize + IconToNameSpacing + ImGui::CalcTextSize(Modes[i].Name).x + SidePadding + 2.0f);
 		TotalWidth += Widths[i];
 	}
-	Size = ImVec2(TotalWidth, Height);
+	Size = ImVec2(GetSceneIconsButtonWidth() + SceneIconsButtonToGizmoModesSpacing + TotalWidth, Height);
 
 	// Top right corner of the window of focused scene, below its tab.
 	FEEditorSceneWindow* SceneWindow = EDITOR_SCENE_WINDOW_MANAGER.GetSceneWindow(CurrentScene->GetID());
@@ -117,6 +207,8 @@ void GizmosSettingsWindow::Render()
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
 	FEImGuiWindow::Render();
+
+	RenderSceneIconsSettingsButton(Height);
 
 	int ClickedState = -1;
 	ImDrawList* DrawList = ImGui::GetWindowDrawList();

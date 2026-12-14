@@ -138,6 +138,8 @@ list(APPEND EDITOR_SOURCE_FILES
 	"FEEditorPreviewManager.cpp"
 	"FEEditorPreviewManager.h"
 	"FEEditorResourceIDs.h"
+	"FEEditorSceneIconManager.cpp"
+	"FEEditorSceneIconManager.h"
 	"FEEditorSelectedObject.cpp"
 	"FEEditorSelectedObject.h"
 	"FEEditorVirtualFileSystem.cpp"
@@ -258,6 +260,8 @@ file(GLOB Editor_Materials_SRC
 	"Resources/Materials/FE_PixelAccurateSelection_FS.glsl"
 	"Resources/Materials/FE_PixelAccurateSelection_INSTANCED_VS.glsl"
 	"Resources/Materials/FE_PixelAccurateSelection_VS.glsl"
+	"Resources/Materials/FE_SceneIcon_FS.glsl"
+	"Resources/Materials/FE_SceneIcon_INSTANCED_VS.glsl"
 )
 
 file(GLOB VisualNodeSystem_CustomNodes_SRC

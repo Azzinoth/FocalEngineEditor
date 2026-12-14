@@ -518,7 +518,9 @@ void FEEditorPreviewManager::CreateScenePreview(const FEUUID& SceneID)
 
 	CAMERA_SYSTEM.IndividualUpdate(TemporaryCamera, 0.0);
 
+	SCENE_ICON_MANAGER.SetIconsHiddenInScene(Scene, true);
 	RENDERER.Render(Scene);
+	SCENE_ICON_MANAGER.SetIconsHiddenInScene(Scene, false);
 
 	StorePreview(SceneID, RENDERER.GetCameraResult(TemporaryCamera));
 

@@ -89,6 +89,8 @@ public:
 
     SceneGraphUI::TreeView* GetSceneGraphUI() const;
     FETexture* GetComponentIcon(const std::type_info& ComponentType) const;
+    FETexture* GetLightIcon(FE_LIGHT_TYPE LightType) const;
+    FETexture* GetVisibilityIcon(bool bVisible) const;
 };
 
 #define SCENE_GRAPH_WINDOW FEEditorSceneGraphWindow::GetInstance()

@@ -369,13 +369,21 @@ void FEEditorSceneWindowManager::Update()
 		if (WindowScene == nullptr || WindowScene != GetFocusedScene())
 			continue;
 
+		FESelectionData* SelectionData = SELECTED.GetSceneData(WindowScene->GetID());
+		const bool bSceneWasClicked = SelectionData != nullptr && SelectionData->CheckForSelectionisNeeded;
+
 		const int ObjectIndex = SELECTED.GetIndexOfObjectUnderMouse(EDITOR.GetMouseX(), EDITOR.GetMouseY(), WindowScene);
-		if (ObjectIndex >= 0)
+		if (ObjectIndex >= 0 && GIZMO_MANAGER.WasSelected(ObjectIndex, WindowScene))
+			continue;
+
+		FEEntity* OwnerOfClickedIcon = bSceneWasClicked ? SCENE_ICON_MANAGER.GetOwnerOfIconUnderMouse(WindowScene) : nullptr;
+		if (OwnerOfClickedIcon != nullptr)
 		{
-			if (!GIZMO_MANAGER.WasSelected(ObjectIndex, WindowScene))
-			{
-				SELECTED.SetSelectedByIndex(ObjectIndex, WindowScene);
-			}
+			SELECTED.SetSelected(OwnerOfClickedIcon);
+		}
+		else if (ObjectIndex >= 0)
+		{
+			SELECTED.SetSelectedByIndex(ObjectIndex, WindowScene);
 		}
 	}
 }

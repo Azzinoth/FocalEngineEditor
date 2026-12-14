@@ -138,17 +138,8 @@ void FEEditorSceneGraphWindow::InitializeResources()
 		if (!CurrentEntity->HasComponent<FELightComponent>())
 			return 0;
 
-		FELightComponent& LightComponent = CurrentEntity->GetComponent<FELightComponent>();
-		if (LightComponent.GetType() == FE_DIRECTIONAL_LIGHT)
-			return DirectionalLightIcon->GetTextureID();
-
-		if (LightComponent.GetType() == FE_SPOT_LIGHT)
-			return SpotLightIcon->GetTextureID();
-
-		if (LightComponent.GetType() == FE_POINT_LIGHT)
-			return PointLightIcon->GetTextureID();
-
-		return 0;
+		FETexture* LightIcon = GetLightIcon(CurrentEntity->GetComponent<FELightComponent>().GetType());
+		return LightIcon == nullptr ? 0 : LightIcon->GetTextureID();
 	};
 	SceneGraphUI->AddNodeWidget(LightComponentIndicator);
 
@@ -629,6 +620,25 @@ void FEEditorSceneGraphWindow::ContextMenuRenderingFunction(SceneGraphUI::NodeHa
 TreeView* FEEditorSceneGraphWindow::GetSceneGraphUI() const
 {
 	return SceneGraphUI;
+}
+
+FETexture* FEEditorSceneGraphWindow::GetLightIcon(const FE_LIGHT_TYPE LightType) const
+{
+	if (LightType == FE_DIRECTIONAL_LIGHT)
+		return DirectionalLightIcon;
+
+	if (LightType == FE_SPOT_LIGHT)
+		return SpotLightIcon;
+
+	if (LightType == FE_POINT_LIGHT)
+		return PointLightIcon;
+
+	return nullptr;
+}
+
+FETexture* FEEditorSceneGraphWindow::GetVisibilityIcon(const bool bVisible) const
+{
+	return bVisible ? VisibilityOnIcon : VisibilityOffIcon;
 }
 
 FETexture* FEEditorSceneGraphWindow::GetComponentIcon(const std::type_info& ComponentType) const
