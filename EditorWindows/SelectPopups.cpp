@@ -13,6 +13,7 @@ static std::string GetObjectTypeName(const FE_OBJECT_TYPE Type, const bool bPlur
 		case FE_GAMEMODEL: return bPlural ? "game models" : "game model";
 		case FE_POINT_CLOUD: return bPlural ? "point clouds" : "point cloud";
 		case FE_PREFAB: return bPlural ? "prefabs" : "prefab";
+		case FE_PARTICLE_EFFECT: return bPlural ? "particle effects" : "particle effect";
 		default: return bPlural ? "objects" : "object";
 	}
 }
@@ -75,6 +76,12 @@ static std::string GetObjectToolTipText(FEObject* Object)
 		FEPrefab* Prefab = RESOURCE_MANAGER.GetPrefab(Object->GetID());
 		if (Prefab != nullptr && Prefab->GetScene() != nullptr)
 			Result += "\n" + GetNumberWithSeparators(Prefab->GetScene()->GetEntityIDList().size()) + " entities";
+	}
+	else if (Object->GetType() == FE_PARTICLE_EFFECT)
+	{
+		FEParticleEffect* ParticleEffect = RESOURCE_MANAGER.GetParticleEffect(Object->GetID());
+		if (ParticleEffect != nullptr)
+			Result += "\n" + std::to_string(ParticleEffect->GetEmitterCount()) + " emitters";
 	}
 
 	return Result;
@@ -157,6 +164,12 @@ void SelectFEObjectPopUp::Show(const FE_OBJECT_TYPE Type, void(*CallBack)(std::v
 			case FE_PREFAB:
 			{
 				TemporaryList = RESOURCE_MANAGER.GetPrefabIDList();
+				break;
+			}
+
+			case FE_PARTICLE_EFFECT:
+			{
+				TemporaryList = RESOURCE_MANAGER.GetParticleEffectIDList();
 				break;
 			}
 		}

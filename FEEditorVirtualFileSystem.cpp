@@ -339,7 +339,8 @@ bool FEVirtualFileSystem::IsSupportedFileType(const FE_OBJECT_TYPE Type)
 		   Type == FE_PREFAB ||
 		   Type == FE_SCENE ||
 		   Type == FE_ASSET_PACKAGE ||
-		   Type == FE_NATIVE_SCRIPT_MODULE;
+		   Type == FE_NATIVE_SCRIPT_MODULE ||
+		   Type == FE_PARTICLE_EFFECT;
 }
 
 void FEVirtualFileSystem::CollectFileIDsRecursive(const FEVFSDirectory* Directory, std::unordered_set<FEUUID>& FileIDs)

@@ -61,6 +61,7 @@ void FEEditorInspectorWindow::InitializeResources()
 {
 	EntityChangeGameModelTarget = DRAG_AND_DROP_MANAGER.AddTarget(FE_GAMEMODEL, EntityChangeGameModelTargetCallback, nullptr, "Drop to assign game model");
 	EntityChangePointCloudTarget = DRAG_AND_DROP_MANAGER.AddTarget(FE_POINT_CLOUD, EntityChangePointCloudTargetCallback, nullptr, "Drop to assign point cloud");
+	EntityChangeParticleEffectTarget = DRAG_AND_DROP_MANAGER.AddTarget(FE_PARTICLE_EFFECT, EntityChangeParticleEffectTargetCallback, nullptr, "Drop to assign particle effect");
 
 	LockIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/lockIcon.png", "lockIcon");
 	RESOURCE_MANAGER.SetTag(LockIcon, EDITOR_RESOURCE_TAG);
@@ -117,6 +118,26 @@ bool FEEditorInspectorWindow::EntityChangePointCloudTargetCallback(FEObject* Obj
 
 	PointCloudComponent.SetPointCloud(PointCloud);
 
+	return true;
+}
+
+bool FEEditorInspectorWindow::EntityChangeParticleEffectTargetCallback(FEObject* Object, void** EntityPointer)
+{
+	if (EDITOR.GetFocusedScene() == nullptr)
+		return false;
+
+	FEEntity* Entity = SELECTED.GetSelected(EDITOR.GetFocusedScene());
+	if (Entity == nullptr)
+		return false;
+
+	if (!Entity->HasComponent<FEParticleComponent>())
+		return false;
+
+	FEParticleEffect* ParticleEffect = RESOURCE_MANAGER.GetParticleEffect(Object->GetID());
+	if (ParticleEffect == nullptr)
+		return false;
+
+	Entity->GetComponent<FEParticleComponent>().SetParticleEffect(ParticleEffect);
 	return true;
 }
 
@@ -924,6 +945,21 @@ void FEEditorInspectorWindow::ChangePointCloudOfEntityCallback(const std::vector
 	}
 }
 
+void FEEditorInspectorWindow::ChangeParticleEffectOfEntityCallback(const std::vector<FEObject*> SelectionsResult)
+{
+	if (EntityToModify == nullptr)
+		return;
+
+	if (SelectionsResult.size() == 1 && SelectionsResult[0]->GetType() == FE_PARTICLE_EFFECT)
+	{
+		FEParticleEffect* SelectedParticleEffect = RESOURCE_MANAGER.GetParticleEffect(SelectionsResult[0]->GetID());
+		if (SelectedParticleEffect == nullptr)
+			return;
+
+		EntityToModify->GetComponent<FEParticleComponent>().SetParticleEffect(SelectedParticleEffect);
+	}
+}
+
 void FEEditorInspectorWindow::AddLightComponent(FEEntity* Entity)
 {
 	Entity->AddComponent<FELightComponent>(FE_POINT_LIGHT);
@@ -1527,6 +1563,36 @@ void FEEditorInspectorWindow::DisplayPointCloudProperties(FEEntity* PointCloudEn
 		CONTENT_BROWSER_WINDOW.OpenItemParentFolder(PointCloud);
 }
 
+void FEEditorInspectorWindow::DisplayParticleProperties(FEEntity* ParticleEntity)
+{
+	FEParticleEffect* ParticleEffect = ParticleEntity->GetComponent<FEParticleComponent>().GetParticleEffect();
+
+	std::string Name = "No particle effect";
+	FETexture* PreviewTexture = RESOURCE_MANAGER.NoTexture;
+	std::vector<std::string> InformationLines;
+	if (ParticleEffect != nullptr)
+	{
+		Name = ParticleEffect->GetName();
+		PreviewTexture = PREVIEW_MANAGER.GetPreview(ParticleEffect->GetID());
+		InformationLines.push_back("Emitters: " + std::to_string(ParticleEffect->GetEmitterCount()));
+	}
+
+	bool bChangeParticleEffect = false;
+	bool bShowInFolder = false;
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 6.0f));
+	RenderResourceCard("ParticleEffectCard", PreviewTexture, Name, InformationLines, EntityChangeParticleEffectTarget, ParticleEffect != nullptr, bChangeParticleEffect, bShowInFolder);
+	ImGui::PopStyleVar();
+
+	if (bChangeParticleEffect)
+	{
+		EntityToModify = ParticleEntity;
+		SELECT_FEOBJECT_POPUP.Show(FE_PARTICLE_EFFECT, ChangeParticleEffectOfEntityCallback, ParticleEffect);
+	}
+
+	if (bShowInFolder)
+		CONTENT_BROWSER_WINDOW.OpenItemParentFolder(ParticleEffect);
+}
+
 void FEEditorInspectorWindow::DisplayPrefabInstanceProperties(FEEntity* PrefabInstanceEntity)
 {
 	FEPrefab* Prefab = PrefabInstanceEntity->GetComponent<FEPrefabInstanceComponent>().GetPrefab();
@@ -1713,10 +1779,7 @@ void FEEditorInspectorWindow::Render()
 		}
 
 		if (RenderComponentHeader("Particle", typeid(FEParticleComponent)))
-		{
-			FEParticleEffect* ParticleEffect = EntitySelected->GetComponent<FEParticleComponent>().GetParticleEffect();
-			ImGui::TextUnformatted(ParticleEffect == nullptr ? "No particle effect" : ParticleEffect->GetName().c_str());
-		}
+			DisplayParticleProperties(EntitySelected);
 	}
 
 	if (EntitySelected->HasComponent<FEPrefabInstanceComponent>())

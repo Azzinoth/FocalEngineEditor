@@ -30,6 +30,7 @@ void main(void)
 	CenterInView.xy += FEPosition.xy * HalfSize;
 	gl_Position = FEProjectionMatrix * CenterInView;
 
-	if (IconsAreOnTop > 0.5)
+	// Icon that is closer than the near plane stays cut, as it is without this option.
+	if (IconsAreOnTop > 0.5 && gl_Position.z > -gl_Position.w)
 		gl_Position.z = -gl_Position.w;
 }

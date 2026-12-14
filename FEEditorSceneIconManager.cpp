@@ -224,7 +224,7 @@ FEEntity* FEEditorSceneIconManager::GetOwnerOfIconUnderMouse(FEScene* Scene)
 			const glm::vec4 PositionInView = CameraComponent.GetViewMatrix() * glm::vec4(SceneData[i].Shown[j].Position, 1.0f);
 			const float DistanceToIcon = -PositionInView.z;
 			// An icon writes its own depth, so a small difference is allowed.
-			if (DistanceToIcon <= 0.0f || DistanceToIcon >= DistanceToNearestIcon || DistanceToIcon > DistanceToSceneUnderMouse * 1.01f)
+			if (DistanceToIcon < CameraComponent.GetNearPlane() || DistanceToIcon >= DistanceToNearestIcon || DistanceToIcon > DistanceToSceneUnderMouse * 1.01f)
 				continue;
 
 			const glm::vec4 PositionInClipSpace = CameraComponent.GetProjectionMatrix() * PositionInView;

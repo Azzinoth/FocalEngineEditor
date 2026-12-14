@@ -138,10 +138,10 @@ static ImU32 GetItemIconColor(const FE_OBJECT_TYPE Type)
 	return Type == FE_NULL ? FEEditorStyle::TextMuted : FEEditorStyle::GetTypeColor(Type);
 }
 
-// Folders, shaders, asset packages and script modules have an icon in place of a preview.
+// Folders, shaders, asset packages, script modules and particle effects have an icon in place of a preview.
 static bool HasPreview(const FE_OBJECT_TYPE Type)
 {
-	return Type != FE_NULL && Type != FE_SHADER && Type != FE_ASSET_PACKAGE && Type != FE_NATIVE_SCRIPT_MODULE;
+	return Type != FE_NULL && Type != FE_SHADER && Type != FE_ASSET_PACKAGE && Type != FE_NATIVE_SCRIPT_MODULE && Type != FE_PARTICLE_EFFECT;
 }
 
 static bool CanBeDeleted(const FE_OBJECT_TYPE Type)
@@ -470,6 +470,9 @@ void FEEditorContentBrowserWindow::InitializeResources()
 	ParticleEffectIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/ParticleEffectContentBrowserIcon.png", "ParticleEffectContentBrowserIcon");
 	RESOURCE_MANAGER.SetTag(ParticleEffectIcon, EDITOR_RESOURCE_TAG);
 
+	ParticleEffectLargeIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/ParticleSceneGraphIcon.png", "ParticleEffectLargeIcon");
+	RESOURCE_MANAGER.SetTag(ParticleEffectLargeIcon, EDITOR_RESOURCE_TAG);
+
 	AllIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/allContentBrowserIcon.png", "allIcon");
 	RESOURCE_MANAGER.SetTag(AllIcon, EDITOR_RESOURCE_TAG);
 }
@@ -489,6 +492,7 @@ FETexture* FEEditorContentBrowserWindow::GetItemPreview(FEObject* Item, ImVec2& 
 		case FE_SHADER: return ShaderIcon;
 		case FE_ASSET_PACKAGE: return AssetPackageIcon;
 		case FE_NATIVE_SCRIPT_MODULE: return NativeScriptModuleIcon;
+		case FE_PARTICLE_EFFECT: return ParticleEffectLargeIcon;
 		case FE_TEXTURE:
 		{
 			FETexture* Texture = RESOURCE_MANAGER.GetTexture(Item->GetID());
@@ -1054,6 +1058,13 @@ void FEEditorContentBrowserWindow::RenderEmptySpaceMenu()
 		FEGameModel* NewGameModel = RESOURCE_MANAGER.CreateGameModel();
 		PROJECT_MANAGER.GetCurrent()->SetModified(true);
 		VIRTUAL_FILE_SYSTEM.CreateFile(NewGameModel, VIRTUAL_FILE_SYSTEM.GetCurrentPath());
+	}
+
+	if (RenderMenuItemWithIcon("Particle effect", ParticleEffectIcon, GetItemIconColor(FE_PARTICLE_EFFECT)))
+	{
+		FEParticleEffect* NewParticleEffect = RESOURCE_MANAGER.CreateParticleEffect();
+		PROJECT_MANAGER.GetCurrent()->SetModified(true);
+		VIRTUAL_FILE_SYSTEM.CreateFile(NewParticleEffect, VIRTUAL_FILE_SYSTEM.GetCurrentPath());
 	}
 
 	if (RenderMenuItemWithIcon("Prefab...", PrefabIcon, GetItemIconColor(FE_PREFAB)))

@@ -24,6 +24,7 @@ class FEEditorInspectorWindow
 	void DisplayPointCloudProperties(FEEntity* PointCloudEntity);
 	void DisplayPrefabInstanceProperties(FEEntity* PrefabInstanceEntity);
 	void DisplayVolumeProperties(FEEntity* VolumeEntity);
+	void DisplayParticleProperties(FEEntity* ParticleEntity);
 	void DisplayInstancedProperties(FEEntity* InstancedEntity);
 	void RenderResourceCard(std::string ID, FETexture* PreviewTexture, std::string Name, const std::vector<std::string>& InformationLines, DragAndDropTarget* DropTarget, bool bHasResource, bool& bChangeRequested, bool& bShowInFolderRequested, std::string ActionName = "");
 
@@ -32,12 +33,15 @@ class FEEditorInspectorWindow
     static void CreateNewTerrainLayerWithMaterialCallback(std::vector<FEObject*> SelectionsResult);
     static void ChangeMaterialInTerrainLayerCallback(std::vector<FEObject*> SelectionsResult);
     static bool EntityChangeGameModelTargetCallback(FEObject* Object, void** EntityPointer);
-	static bool EntityChangePointCloudTargetCallback(FEObject* Object, void** EntityPointer);
+    static bool EntityChangePointCloudTargetCallback(FEObject* Object, void** EntityPointer);
+    static bool EntityChangeParticleEffectTargetCallback(FEObject* Object, void** EntityPointer);
     static bool TerrainChangeMaterialTargetCallback(FEObject* Object, void** LayerIndex);
     static void ChangeGameModelOfEntityCallback(std::vector<FEObject*> SelectionsResult);
     static void ChangePointCloudOfEntityCallback(const std::vector<FEObject*> SelectionsResult);
+    static void ChangeParticleEffectOfEntityCallback(const std::vector<FEObject*> SelectionsResult);
     DragAndDropTarget* EntityChangeGameModelTarget = nullptr;
-	DragAndDropTarget* EntityChangePointCloudTarget = nullptr;
+    DragAndDropTarget* EntityChangePointCloudTarget = nullptr;
+    DragAndDropTarget* EntityChangeParticleEffectTarget = nullptr;
     std::vector<int> TerrainChangeMaterialIndices;
     std::vector<DragAndDropTarget*> TerrainChangeLayerMaterialTargets;
     void DisplayTerrainSettings(FEEntity* TerrainEntity);

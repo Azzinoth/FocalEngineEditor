@@ -72,6 +72,7 @@
 		FETexture* NativeScriptModuleIcon = nullptr;
 		FETexture* NativeScriptModuleSmallIcon = nullptr;
 		FETexture* ParticleEffectIcon = nullptr;
+		FETexture* ParticleEffectLargeIcon = nullptr;
         FETexture* AllIcon = nullptr;
 
         // Item selection and manipulation

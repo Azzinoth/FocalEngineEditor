@@ -183,6 +183,21 @@ void FEProject::SaveResources(std::string DirectoryPath, bool bFullSave)
 	}
 	Root["GameModels"] = GameModelData;
 
+	// Saving particle effects.
+	std::vector<FEUUID> ParticleEffectList = RESOURCE_MANAGER.GetParticleEffectIDList();
+	Json::Value ParticleEffectData;
+	for (size_t i = 0; i < ParticleEffectList.size(); i++)
+	{
+		FEParticleEffect* ParticleEffect = RESOURCE_MANAGER.GetParticleEffect(ParticleEffectList[i]);
+		if (ParticleEffect->GetTag() == ENGINE_RESOURCE_TAG ||
+			ParticleEffect->GetTag() == EDITOR_RESOURCE_TAG)
+			continue;
+
+		ParticleEffectData[UNIQUE_ID.ToString(ParticleEffect->GetID())] = RESOURCE_MANAGER.SaveParticleEffectToJSON(ParticleEffect);
+		ParticleEffect->SetDirtyFlag(false);
+	}
+	Root["ParticleEffects"] = ParticleEffectData;
+
 	// Saving Prefabs.
 	std::vector<FEUUID> PrefabList = RESOURCE_MANAGER.GetPrefabIDList();
 	Json::Value PrefabData;
@@ -617,6 +632,14 @@ void FEProject::LoadResources(std::string DirectoryPath)
 	{
 		if (RESOURCE_MANAGER.LoadGameModelFromJSON(Root["GameModels"][GameModelList[i]]) == nullptr)
 			LOG.Add("FEProject::LoadResources: Error loading game model " + GameModelList[i], "FE_LOG_LOADING", FE_LOG_ERROR);
+	}
+
+	// Loading particle effects.
+	std::vector<Json::String> ParticleEffectList = Root["ParticleEffects"].getMemberNames();
+	for (size_t i = 0; i < ParticleEffectList.size(); i++)
+	{
+		if (RESOURCE_MANAGER.LoadParticleEffectFromJSON(Root["ParticleEffects"][ParticleEffectList[i]]) == nullptr)
+			LOG.Add("FEProject::LoadResources: Error loading particle effect " + ParticleEffectList[i], "FE_LOG_LOADING", FE_LOG_ERROR);
 	}
 
 	// Loading NativeScriptModules.

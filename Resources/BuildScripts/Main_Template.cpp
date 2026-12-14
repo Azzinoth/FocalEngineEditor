@@ -57,6 +57,14 @@ void LoadResources(std::string DirectoryPath)
 			LOG.Add("LoadResources: Error loading game model " + GameModelList[i], "FE_LOG_LOADING", FE_LOG_ERROR);
 	}
 
+	// Loading particle effects.
+	std::vector<Json::String> ParticleEffectList = Root["ParticleEffects"].getMemberNames();
+	for (size_t i = 0; i < ParticleEffectList.size(); i++)
+	{
+		if (RESOURCE_MANAGER.LoadParticleEffectFromJSON(Root["ParticleEffects"][ParticleEffectList[i]]) == nullptr)
+			LOG.Add("LoadResources: Error loading particle effect " + ParticleEffectList[i], "FE_LOG_LOADING", FE_LOG_ERROR);
+	}
+
 	// Loading NativeScriptModules.
 	std::vector<Json::String> NativeScriptModulesList = Root["NativeScriptModules"].getMemberNames();
 	for (size_t i = 0; i < NativeScriptModulesList.size(); i++)
