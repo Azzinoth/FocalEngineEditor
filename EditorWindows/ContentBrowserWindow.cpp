@@ -1063,6 +1063,7 @@ void FEEditorContentBrowserWindow::RenderEmptySpaceMenu()
 	if (RenderMenuItemWithIcon("Particle effect", ParticleEffectIcon, GetItemIconColor(FE_PARTICLE_EFFECT)))
 	{
 		FEParticleEffect* NewParticleEffect = RESOURCE_MANAGER.CreateParticleEffect();
+		NewParticleEffect->AddEmitter();
 		PROJECT_MANAGER.GetCurrent()->SetModified(true);
 		VIRTUAL_FILE_SYSTEM.CreateFile(NewParticleEffect, VIRTUAL_FILE_SYSTEM.GetCurrentPath());
 	}
