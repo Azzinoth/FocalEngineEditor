@@ -1,0 +1,401 @@
+#include "ParticleEffectEditorWindow.h"
+#include "../FEEditor.h"
+
+static const ImU32 OverlayColor = IM_COL32(0x16, 0x18, 0x1C, 235);
+static const float OverlayMargin = 14.0f;
+static const float PlaybackStripHeight = 54.0f;
+static const float SectionTitleHeight = 30.0f;
+static const float SmallFontSize = 16.0f;
+
+static void RenderPoolUsageBarAt(const ImVec2 Min, const float Width, const size_t AliveParticleCount, const size_t MaxParticleCount)
+{
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	DrawList->AddRectFilled(Min, ImVec2(Min.x + Width, Min.y + 3.0f), FEEditorStyle::CardBorder, 1.5f);
+	if (AliveParticleCount == 0 || MaxParticleCount == 0)
+		return;
+
+	const float UsedPart = std::min(1.0f, static_cast<float>(AliveParticleCount) / static_cast<float>(MaxParticleCount));
+	DrawList->AddRectFilled(Min, ImVec2(Min.x + std::max(3.0f, Width * UsedPart), Min.y + 3.0f), FEEditorStyle::TypeParticleEffect, 1.5f);
+}
+
+static void RenderValueLabel(const char* Label, const float FieldsX)
+{
+	ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 8.0f);
+	ImGui::AlignTextToFramePadding();
+	ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextMuted), "%s", Label);
+	ImGui::SameLine(FieldsX);
+}
+
+static bool RenderRangeFields(const char* ID, float& From, float& To, const float Width, const float Speed, const float LowestValue, const float HighestValue, const char* Format)
+{
+	const float FieldWidth = floorf((Width - ImGui::CalcTextSize("to").x - 12.0f) / 2.0f);
+	bool bChanged = false;
+
+	ImGui::PushID(ID);
+	ImGui::SetNextItemWidth(FieldWidth);
+	if (ImGui::DragFloat("##From", &From, Speed, LowestValue, HighestValue, Format, ImGuiSliderFlags_AlwaysClamp))
+	{
+		To = std::max(To, From);
+		bChanged = true;
+	}
+
+	ImGui::SameLine(0.0f, 6.0f);
+	ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextDisabled), "to");
+	ImGui::SameLine(0.0f, 6.0f);
+	ImGui::SetNextItemWidth(FieldWidth);
+	if (ImGui::DragFloat("##To", &To, Speed, LowestValue, HighestValue, Format, ImGuiSliderFlags_AlwaysClamp))
+	{
+		From = std::min(From, To);
+		bChanged = true;
+	}
+
+	ImGui::PopID();
+	return bChanged;
+}
+
+static bool RenderVectorFields(const char* ID, glm::vec3& Value, const float Width, const float Speed)
+{
+	const ImU32 AxisColors[3] = { FEEditorStyle::AxisX, FEEditorStyle::AxisY, FEEditorStyle::AxisZ };
+	const float FieldWidth = floorf((Width - 12.0f) / 3.0f);
+	bool bChanged = false;
+
+	ImGui::PushID(ID);
+	for (int i = 0; i < 3; i++)
+	{
+		ImGui::PushID(i);
+		ImGui::SetNextItemWidth(FieldWidth);
+		bChanged |= ImGui::DragFloat("##Axis", &Value[i], Speed, 0.0f, 0.0f, "%.2f");
+		const ImVec2 Min = ImGui::GetItemRectMin();
+		ImGui::GetWindowDrawList()->AddRectFilled(Min, ImVec2(Min.x + 3.0f, ImGui::GetItemRectMax().y), AxisColors[i], 2.0f, ImDrawFlags_RoundCornersLeft);
+		ImGui::PopID();
+		if (i < 2)
+			ImGui::SameLine(0.0f, 6.0f);
+	}
+
+	ImGui::PopID();
+	return bChanged;
+}
+
+ParticleEffectEditorWindow::ParticleEffectEditorWindow(FEParticleEffect* ParticleEffect) : FEAssetViewWindow(ParticleEffect == nullptr ? nullptr : CreateViewScene("Particle effect view scene"))
+{
+	if (ParticleEffect == nullptr)
+		return;
+
+	ParticleEffectID = ParticleEffect->GetID();
+	bFloatingAtStart = true;
+	FloatingSize = 0.75f;
+
+	PreviewEntity = Scene->CreateEntity("Particle effect view preview");
+	PreviewEntity->AddComponent<FEParticleComponent>(ParticleEffect);
+
+	FEEntity* ViewCamera = InjectModelViewCamera();
+	if (ViewCamera != nullptr)
+	{
+		FECameraComponent& CameraComponent = ViewCamera->GetComponent<FECameraComponent>();
+		CameraComponent.SetDistanceFogEnabled(false);
+		CameraComponent.SetClearColor(glm::vec4(0.012f, 0.014f, 0.018f, 1.0f));
+		// Effect has no bounds yet, camera is placed for an effect that is a few meters tall.
+		SetViewCameraTarget(glm::vec3(0.0f, 1.7f, 0.0f), 9.5f);
+	}
+}
+
+ParticleEffectEditorWindow::~ParticleEffectEditorWindow()
+{
+	DeleteViewScene();
+}
+
+void ParticleEffectEditorWindow::Open(FEParticleEffect* ParticleEffect)
+{
+	const std::string WindowCaption = "Particle effect: " + ParticleEffect->GetName() + "##" + UNIQUE_ID.ToString(ParticleEffect->GetID());
+	if (FE_IMGUI_WINDOW_MANAGER.GetWindowByCaption(WindowCaption) != nullptr)
+	{
+		ImGui::SetWindowFocus(WindowCaption.c_str());
+		return;
+	}
+
+	ParticleEffectEditorWindow* NewWindow = new ParticleEffectEditorWindow(ParticleEffect);
+	NewWindow->SetCaption(WindowCaption);
+	EDITOR.RegisterEditorSceneWindow(NewWindow);
+}
+
+void ParticleEffectEditorWindow::RenderPlaybackStrip(const ImRect View)
+{
+	FEParticleEffect* ParticleEffect = RESOURCE_MANAGER.GetParticleEffect(ParticleEffectID);
+	FEParticleComponent& ParticleComponent = PreviewEntity->GetComponent<FEParticleComponent>();
+
+	const ImVec2 Max = ImVec2(View.Max.x - OverlayMargin, View.Max.y - OverlayMargin);
+	const ImVec2 Min = ImVec2(View.Min.x + OverlayMargin, Max.y - PlaybackStripHeight);
+	ImGui::GetWindowDrawList()->AddRectFilled(Min, Max, OverlayColor, 8.0f);
+
+	const float ButtonY = Min.y + 10.0f;
+	if (RenderButtonAt("##Restart", "Restart", ImVec2(Min.x + 10.0f, ButtonY), ImVec2(84.0f, 34.0f), SmallFontSize))
+		ParticleComponent.Restart();
+
+	if (RenderButtonAt("##Pause", bPaused ? "Play" : "Pause", ImVec2(Min.x + 102.0f, ButtonY), ImVec2(72.0f, 34.0f), SmallFontSize, bPaused))
+		bPaused = !bPaused;
+
+	const float Speeds[4] = { 0.25f, 0.5f, 1.0f, 2.0f };
+	const char* SpeedNames[4] = { "0.25x", "0.5x", "1x", "2x" };
+	const ImDrawFlags SpeedCorners[4] = { ImDrawFlags_RoundCornersLeft, ImDrawFlags_RoundCornersNone, ImDrawFlags_RoundCornersNone, ImDrawFlags_RoundCornersRight };
+	ImGui::PushFont(nullptr, SmallFontSize);
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 9.0f));
+	ImGui::SetCursorScreenPos(ImVec2(Min.x + 188.0f, ButtonY));
+	for (int i = 0; i < 4; i++)
+	{
+		if (i > 0)
+			ImGui::SameLine(0.0f, 0.0f);
+
+		if (RenderSwitchButton(SpeedNames[i], PlaybackSpeed == Speeds[i], SpeedCorners[i]))
+			PlaybackSpeed = Speeds[i];
+	}
+	const float ControlsMaxX = ImGui::GetItemRectMax().x;
+	ImGui::PopStyleVar();
+	ImGui::PopFont();
+
+	size_t AliveParticleCount = 0;
+	for (size_t i = 0; i < ParticleEffect->GetEmitterCount(); i++)
+		AliveParticleCount += ParticleComponent.GetAliveParticleCount(ParticleEffect->GetEmitter(i)->ID);
+
+	char TimeText[32] = {};
+	sprintf_s(TimeText, "%.1f s", ParticleComponent.GetPlaybackTime());
+	const std::string CountText = GetNumberWithSeparators(AliveParticleCount);
+	const float TimeX = Max.x - 14.0f - GetTextWidth("Time 0000.0 s", SmallFontSize);
+	const float CountX = TimeX - 26.0f - GetTextWidth("Particles " + CountText, SmallFontSize);
+	// Numbers are not shown in a window that is too narrow for them.
+	if (CountX < ControlsMaxX + 16.0f)
+		return;
+
+	const float TextY = Min.y + (PlaybackStripHeight - SmallFontSize) / 2.0f;
+	RenderTextAt(ImVec2(CountX, TextY), FEEditorStyle::TextMuted, "Particles", SmallFontSize);
+	RenderTextAt(ImVec2(CountX + GetTextWidth("Particles ", SmallFontSize), TextY), FEEditorStyle::Text, CountText, SmallFontSize);
+	RenderTextAt(ImVec2(TimeX, TextY), FEEditorStyle::TextMuted, "Time", SmallFontSize);
+	RenderTextAt(ImVec2(TimeX + GetTextWidth("Time ", SmallFontSize), TextY), FEEditorStyle::Text, TimeText, SmallFontSize);
+}
+
+void ParticleEffectEditorWindow::RenderEmitters(const ImVec2 Min, const float MaxHeight)
+{
+	FEParticleEffect* ParticleEffect = RESOURCE_MANAGER.GetParticleEffect(ParticleEffectID);
+	FEParticleComponent& ParticleComponent = PreviewEntity->GetComponent<FEParticleComponent>();
+	const float CardWidth = 300.0f;
+	const float RowHeight = 40.0f;
+
+	ImGui::SetCursorScreenPos(Min);
+	ImGui::SetNextWindowSizeConstraints(ImVec2(CardWidth, 0.0f), ImVec2(CardWidth, MaxHeight));
+	ImGui::BeginChild("##Emitters", ImVec2(CardWidth, 0.0f), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_AutoResizeY);
+	const float Width = ImGui::GetContentRegionAvail().x;
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+
+	ImVec2 RowMin = ImGui::GetCursorScreenPos();
+	RenderTextAt(ImVec2(RowMin.x, RowMin.y + 2.0f), FEEditorStyle::Text, "Emitters", ImGui::GetFontSize());
+	RowMin.y += 36.0f;
+
+	for (size_t i = 0; i < ParticleEffect->GetEmitterCount(); i++)
+	{
+		const FEParticleEmitter* Emitter = ParticleEffect->GetEmitter(i);
+		const ImVec2 RowMax = ImVec2(RowMin.x + Width, RowMin.y + RowHeight);
+		ImGui::SetCursorScreenPos(RowMin);
+		if (ImGui::InvisibleButton(("##Emitter" + std::to_string(i)).c_str(), ImVec2(Width, RowHeight)))
+			SelectedEmitterID = Emitter->ID;
+
+		if (Emitter->ID == SelectedEmitterID)
+		{
+			DrawList->AddRectFilled(RowMin, RowMax, FEEditorStyle::SelectedItem, 4.0f);
+		}
+		else if (ImGui::IsItemHovered())
+		{
+			DrawList->AddRectFilled(RowMin, RowMax, FEEditorStyle::CardHovered, 4.0f);
+		}
+
+		const size_t AliveParticleCount = ParticleComponent.GetAliveParticleCount(Emitter->ID);
+		const std::string CountText = std::to_string(AliveParticleCount) + " / " + std::to_string(Emitter->MaxParticleCount);
+		const float CountWidth = GetTextWidth(CountText, 14.0f);
+		RenderTextAt(ImVec2(RowMin.x + 12.0f, RowMin.y + 8.0f), FEEditorStyle::Text, Emitter->Name, 18.0f, Width - 36.0f - CountWidth);
+		RenderTextAt(ImVec2(RowMax.x - 12.0f - CountWidth, RowMin.y + 10.0f), FEEditorStyle::TextMuted, CountText, 14.0f);
+		RenderPoolUsageBarAt(ImVec2(RowMin.x + 12.0f, RowMax.y - 8.0f), Width - 24.0f, AliveParticleCount, Emitter->MaxParticleCount);
+
+		RowMin.y += RowHeight + 4.0f;
+	}
+
+	if (RenderButtonAt("##AddEmitter", "+ Add emitter", ImVec2(RowMin.x, RowMin.y + 4.0f), ImVec2(Width, 32.0f), SmallFontSize))
+	{
+		ParticleEffect->AddEmitter();
+		SelectedEmitterID = ParticleEffect->GetEmitter(ParticleEffect->GetEmitterCount() - 1)->ID;
+		PROJECT_MANAGER.GetCurrent()->SetModified(true);
+	}
+
+	ImGui::EndChild();
+}
+
+bool ParticleEffectEditorWindow::RenderSectionTitle(const char* Name, const float Width)
+{
+	ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 6.0f);
+	const ImVec2 Min = ImGui::GetCursorScreenPos();
+	bool& bFolded = FoldedSections[Name];
+	if (ImGui::InvisibleButton(Name, ImVec2(Width, SectionTitleHeight)))
+		bFolded = !bFolded;
+
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	const float TextY = Min.y + (SectionTitleHeight - SmallFontSize) / 2.0f;
+	DrawList->AddRectFilled(Min, ImVec2(Min.x + Width, Min.y + SectionTitleHeight), ImGui::IsItemHovered() ? FEEditorStyle::ButtonHovered : FEEditorStyle::Button, 4.0f);
+	ImGui::RenderArrow(DrawList, ImVec2(Min.x + 8.0f, TextY), FEEditorStyle::TextMuted, bFolded ? ImGuiDir_Right : ImGuiDir_Down, 0.8f);
+	RenderTextAt(ImVec2(Min.x + 30.0f, TextY), FEEditorStyle::Text, Name, SmallFontSize);
+	return !bFolded;
+}
+
+bool ParticleEffectEditorWindow::RenderEmitterValues(FEParticleEmitter* Emitter, const float Width)
+{
+	const float LabelWidth = 136.0f;
+	const float FieldsX = ImGui::GetCursorPosX() + LabelWidth;
+	const float FieldsWidth = Width - LabelWidth;
+	bool bChanged = false;
+
+	ImGui::PushFont(nullptr, SmallFontSize);
+	ImGui::PushStyleColor(ImGuiCol_FrameBg, FEEditorStyle::Background);
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 6.0f));
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.0f, 8.0f));
+
+	if (RenderSectionTitle("Emission", Width))
+	{
+		RenderValueLabel("Rate", FieldsX);
+		ImGui::SetNextItemWidth(FieldsWidth);
+		bChanged |= ImGui::DragFloat("##Rate", &Emitter->SpawnRate, 0.5f, 0.0f, 100000.0f, "%.1f per second", ImGuiSliderFlags_AlwaysClamp);
+
+		RenderValueLabel("Max particles", FieldsX);
+		int MaxParticleCount = static_cast<int>(Emitter->MaxParticleCount);
+		ImGui::SetNextItemWidth(FieldsWidth);
+		if (ImGui::DragInt("##MaxParticles", &MaxParticleCount, 5.0f, 1, 1000000, "%d", ImGuiSliderFlags_AlwaysClamp))
+		{
+			Emitter->MaxParticleCount = static_cast<size_t>(MaxParticleCount);
+			bChanged = true;
+		}
+	}
+
+	if (RenderSectionTitle("Start values", Width))
+	{
+		RenderValueLabel("Lifetime", FieldsX);
+		bChanged |= RenderRangeFields("Lifetime", Emitter->MinParticleLifetime, Emitter->MaxParticleLifetime, FieldsWidth, 0.01f, 0.01f, 1000.0f, "%.2f s");
+
+		RenderValueLabel("Speed", FieldsX);
+		bChanged |= RenderRangeFields("Speed", Emitter->MinStartSpeed, Emitter->MaxStartSpeed, FieldsWidth, 0.05f, 0.0f, 10000.0f, "%.1f");
+
+		RenderValueLabel("Direction", FieldsX);
+		bChanged |= RenderVectorFields("Direction", Emitter->StartDirection, FieldsWidth, 0.01f);
+
+		RenderValueLabel("Spread", FieldsX);
+		ImGui::SetNextItemWidth(FieldsWidth);
+		bChanged |= ImGui::DragFloat("##Spread", &Emitter->SpreadAngle, 0.5f, 0.0f, 180.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
+	}
+
+	if (RenderSectionTitle("Forces", Width))
+	{
+		RenderValueLabel("Acceleration", FieldsX);
+		bChanged |= RenderVectorFields("Acceleration", Emitter->Acceleration, FieldsWidth, 0.05f);
+	}
+
+	ImGui::PopStyleVar(2);
+	ImGui::PopStyleColor();
+	ImGui::PopFont();
+	return bChanged;
+}
+
+void ParticleEffectEditorWindow::RenderSettings(const ImVec2 RightTopCorner, const float MaxHeight)
+{
+	FEParticleEffect* ParticleEffect = RESOURCE_MANAGER.GetParticleEffect(ParticleEffectID);
+	FEParticleEmitter* Emitter = ParticleEffect->GetEmitterByID(SelectedEmitterID);
+	if (Emitter == nullptr)
+		return;
+
+	const float CardWidth = 430.0f;
+	ImGui::SetCursorScreenPos(ImVec2(RightTopCorner.x - CardWidth, RightTopCorner.y));
+	ImGui::SetNextWindowSizeConstraints(ImVec2(CardWidth, 0.0f), ImVec2(CardWidth, MaxHeight));
+	ImGui::BeginChild("##Settings", ImVec2(CardWidth, 0.0f), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_AutoResizeY);
+	const float Width = ImGui::GetContentRegionAvail().x;
+
+	// A click on the header folds the settings.
+	const ImVec2 HeaderMin = ImGui::GetCursorScreenPos();
+	if (ImGui::InvisibleButton("##FoldSettings", ImVec2(Width, 30.0f)))
+		bSettingsFolded = !bSettingsFolded;
+
+	RenderTextAt(ImVec2(HeaderMin.x, HeaderMin.y + 4.0f), FEEditorStyle::Text, "Settings", ImGui::GetFontSize());
+	const float NameX = HeaderMin.x + GetTextWidth("Settings  ", ImGui::GetFontSize());
+	RenderTextAt(ImVec2(NameX, HeaderMin.y + 7.0f), FEEditorStyle::TextMuted, Emitter->Name, SmallFontSize, HeaderMin.x + Width - 34.0f - NameX);
+	ImGui::RenderArrow(ImGui::GetWindowDrawList(), ImVec2(HeaderMin.x + Width - 22.0f, HeaderMin.y + 5.0f), FEEditorStyle::Text, bSettingsFolded ? ImGuiDir_Down : ImGuiDir_Up);
+
+	if (!bSettingsFolded)
+	{
+		const ImVec2 NameMin = ImVec2(HeaderMin.x, HeaderMin.y + 42.0f);
+		ImGui::SetCursorScreenPos(NameMin);
+		ImGui::PushStyleColor(ImGuiCol_FrameBg, FEEditorStyle::Background);
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 6.0f));
+		ImGui::SetNextItemWidth(Width - ImGui::GetFrameHeight() - 8.0f);
+		bool bChanged = ImGui::InputText("##EmitterName", &Emitter->Name);
+		const float NameHeight = ImGui::GetFrameHeight();
+		ImGui::PopStyleVar();
+		ImGui::PopStyleColor();
+
+		const bool bRemove = RenderTrashButtonAt("##RemoveEmitter", ImVec2(NameMin.x + Width - NameHeight, NameMin.y), NameHeight);
+		ShowToolTipWithPadding("Remove emitter");
+
+		ImGui::SetCursorScreenPos(ImVec2(NameMin.x, NameMin.y + NameHeight + 4.0f));
+		bChanged |= RenderEmitterValues(Emitter, Width);
+		if (bRemove)
+			RemoveSelectedEmitter();
+
+		if (bChanged || bRemove)
+			PROJECT_MANAGER.GetCurrent()->SetModified(true);
+	}
+
+	ImGui::EndChild();
+}
+
+void ParticleEffectEditorWindow::RemoveSelectedEmitter()
+{
+	FEParticleEffect* ParticleEffect = RESOURCE_MANAGER.GetParticleEffect(ParticleEffectID);
+	for (size_t i = 0; i < ParticleEffect->GetEmitterCount(); i++)
+	{
+		if (ParticleEffect->GetEmitter(i)->ID != SelectedEmitterID)
+			continue;
+
+		ParticleEffect->RemoveEmitter(i);
+		// Emitter that took the place of the removed one becomes the selected one, after the last emitter it is the new last one.
+		const size_t EmitterCount = ParticleEffect->GetEmitterCount();
+		SelectedEmitterID = EmitterCount == 0 ? FEUUID() : ParticleEffect->GetEmitter(std::min(i, EmitterCount - 1))->ID;
+		return;
+	}
+}
+
+void ParticleEffectEditorWindow::Render()
+{
+	FEParticleEffect* ParticleEffect = RESOURCE_MANAGER.GetParticleEffect(ParticleEffectID);
+	if (ParticleEffect == nullptr)
+	{
+		// Particle effect was deleted, window is deleted as if user closed it.
+		bUserRequestedClose = true;
+		return;
+	}
+
+	FEAssetViewWindow::Render();
+
+	if (!IsVisible())
+		return;
+
+	PreviewEntity->GetComponent<FEParticleComponent>().SetPlaybackSpeed(bPaused ? 0.0f : PlaybackSpeed);
+	// At the start, and when the selected emitter was removed by other code, the first emitter is selected.
+	if (ParticleEffect->GetEmitterByID(SelectedEmitterID) == nullptr && ParticleEffect->GetEmitterCount() > 0)
+		SelectedEmitterID = ParticleEffect->GetEmitter(0)->ID;
+
+	const ImRect View = GetWindow()->ContentRegionRect;
+	RenderPlaybackStrip(View);
+
+	// Emitters and settings are cards over the top corners of the view, they end above the playback strip.
+	const float MaxCardHeight = View.GetHeight() - OverlayMargin * 2.0f - PlaybackStripHeight - 10.0f;
+	ImGui::PushStyleColor(ImGuiCol_ChildBg, OverlayColor);
+	ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 12.0f));
+	RenderEmitters(ImVec2(View.Min.x + OverlayMargin, View.Min.y + OverlayMargin), MaxCardHeight);
+	RenderSettings(ImVec2(View.Max.x - OverlayMargin, View.Min.y + OverlayMargin), MaxCardHeight);
+	ImGui::PopStyleVar(2);
+	ImGui::PopStyleColor();
+
+	FEEditorSceneWindow::OnRenderEnd();
+}

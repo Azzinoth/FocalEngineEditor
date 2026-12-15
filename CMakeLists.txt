@@ -214,6 +214,8 @@ file(GLOB EditorWindows_SRC
 	"EditorWindows/GameModelEditorWindow.h"
 	"EditorWindows/MaterialEditorWindow.cpp"
 	"EditorWindows/MaterialEditorWindow.h"
+	"EditorWindows/ParticleEffectEditorWindow.cpp"
+	"EditorWindows/ParticleEffectEditorWindow.h"
 	"EditorWindows/MeshViewWindow.cpp"
 	"EditorWindows/MeshViewWindow.h"
 	"EditorWindows/GizmosSettingsWindow.h"

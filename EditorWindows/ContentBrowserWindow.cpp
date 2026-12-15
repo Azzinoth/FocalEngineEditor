@@ -4,6 +4,7 @@
 #include "MeshViewWindow.h"
 #include "GameModelEditorWindow.h"
 #include "MaterialEditorWindow.h"
+#include "ParticleEffectEditorWindow.h"
 #include "../FEEditor.h"
 using namespace FocalEngine;
 
@@ -972,6 +973,10 @@ void FEEditorContentBrowserWindow::OpenItem(FEObject* Item)
 	else if (Item->GetType() == FE_GAMEMODEL)
 	{
 		GameModelEditorWindow::Open(RESOURCE_MANAGER.GetGameModel(Item->GetID()));
+	}
+	else if (Item->GetType() == FE_PARTICLE_EFFECT)
+	{
+		ParticleEffectEditorWindow::Open(RESOURCE_MANAGER.GetParticleEffect(Item->GetID()));
 	}
 	else if (Item->GetType() == FE_PREFAB)
 	{

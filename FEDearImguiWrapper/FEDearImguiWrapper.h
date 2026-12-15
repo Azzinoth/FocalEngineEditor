@@ -211,6 +211,11 @@ std::string ToLowerCase(std::string Text);
 std::string CutTextToWidth(std::string Text, float Width);
 // One button of a switch, RoundFlags says which corners are round.
 bool RenderSwitchButton(const char* Label, bool bSelected, ImDrawFlags RoundFlags);
+float GetTextWidth(const std::string& Text, float FontSize);
+// MaxWidth 0 means that the text is not cut.
+void RenderTextAt(ImVec2 Position, ImU32 Color, const std::string& Text, float FontSize, float MaxWidth = 0.0f);
+bool RenderButtonAt(const char* ID, const std::string& Name, ImVec2 Min, ImVec2 Size, float FontSize, bool bPrimary = false);
+bool RenderTrashButtonAt(const char* ID, ImVec2 Min, float Size);
 
 enum class FEPopupTone { Neutral, Danger };
 enum class FEPopupButtonKind { Normal, Primary, Danger, DangerText };

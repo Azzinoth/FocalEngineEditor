@@ -17,69 +17,9 @@ static const float SettingsWidth = 612.0f;
 static const float SettingsHeaderHeight = 46.0f;
 static const float SmallFontSize = 16.0f;
 
-static float GetTextWidth(const std::string& Text, const float FontSize)
-{
-	return ImGui::GetFont()->CalcTextSizeA(FontSize, FLT_MAX, 0.0f, Text.c_str()).x;
-}
-
-// MaxWidth 0 means that the text is not cut.
-static void RenderTextAt(const ImVec2 Position, const ImU32 Color, const std::string& Text, const float FontSize, const float MaxWidth = 0.0f)
-{
-	ImDrawList* DrawList = ImGui::GetWindowDrawList();
-	if (MaxWidth > 0.0f)
-		DrawList->PushClipRect(ImVec2(Position.x, Position.y - 2.0f), ImVec2(Position.x + MaxWidth, Position.y + FontSize + 4.0f), true);
-
-	DrawList->AddText(ImGui::GetFont(), FontSize, ImVec2(floorf(Position.x), floorf(Position.y)), Color, Text.c_str());
-	if (MaxWidth > 0.0f)
-		DrawList->PopClipRect();
-}
-
 static float GetButtonWidth(const std::string& Name, const float FontSize)
 {
 	return GetTextWidth(Name, FontSize) + 24.0f;
-}
-
-static bool RenderButtonAt(const char* ID, const std::string& Name, const ImVec2 Min, const ImVec2 Size, const float FontSize, const bool bPrimary = false)
-{
-	ImGui::SetCursorScreenPos(Min);
-	const bool bPressed = ImGui::InvisibleButton(ID, Size);
-	const bool bHovered = ImGui::IsItemHovered();
-	const ImVec2 Max = ImVec2(Min.x + Size.x, Min.y + Size.y);
-
-	ImDrawList* DrawList = ImGui::GetWindowDrawList();
-	if (bPrimary)
-	{
-		DrawList->AddRectFilled(Min, Max, bHovered ? FEEditorStyle::PrimaryButtonHovered : FEEditorStyle::PrimaryButton, 4.0f);
-	}
-	else
-	{
-		DrawList->AddRectFilled(Min, Max, bHovered ? FEEditorStyle::ButtonHovered : FEEditorStyle::Button, 4.0f);
-		DrawList->AddRect(Min, Max, FEEditorStyle::ButtonBorder, 4.0f);
-	}
-
-	RenderTextAt(ImVec2(Min.x + (Size.x - GetTextWidth(Name, FontSize)) / 2.0f, Min.y + (Size.y - FontSize) / 2.0f), FEEditorStyle::Text, Name, FontSize);
-	return bPressed;
-}
-
-static bool RenderTrashButtonAt(const char* ID, const ImVec2 Min, const float Size)
-{
-	ImGui::SetCursorScreenPos(Min);
-	const bool bPressed = ImGui::InvisibleButton(ID, ImVec2(Size, Size));
-	const bool bHovered = ImGui::IsItemHovered();
-	const ImVec2 Max = ImVec2(Min.x + Size, Min.y + Size);
-
-	ImDrawList* DrawList = ImGui::GetWindowDrawList();
-	DrawList->AddRectFilled(Min, Max, bHovered ? FEEditorStyle::DangerButton : FEEditorStyle::Button, 4.0f);
-	if (!bHovered)
-		DrawList->AddRect(Min, Max, FEEditorStyle::ButtonBorder, 4.0f);
-
-	const float X = floorf(Min.x + Size / 2.0f);
-	const float Y = floorf(Min.y + Size / 2.0f);
-	const ImU32 Color = bHovered ? IM_COL32(255, 255, 255, 255) : FEEditorStyle::TextMuted;
-	DrawList->AddRectFilled(ImVec2(X - 3.0f, Y - 9.0f), ImVec2(X + 3.0f, Y - 7.0f), Color);
-	DrawList->AddRectFilled(ImVec2(X - 8.0f, Y - 7.0f), ImVec2(X + 8.0f, Y - 5.0f), Color);
-	DrawList->AddRectFilled(ImVec2(X - 6.0f, Y - 3.0f), ImVec2(X + 6.0f, Y + 9.0f), Color, 1.0f);
-	return bPressed;
 }
 
 static void RenderPictureAt(FETexture* Texture, const ImVec2 Min, const float Size, const ImU32 BorderColor)
