@@ -53,7 +53,7 @@ static bool RenderRangeFields(const char* ID, float& From, float& To, const floa
 	return bChanged;
 }
 
-static bool RenderVectorFields(const char* ID, glm::vec3& Value, const float Width, const float Speed)
+static bool RenderVectorFields(const char* ID, glm::vec3& Value, const float Width, const float Speed, const float LowestValue = -FLT_MAX)
 {
 	const ImU32 AxisColors[3] = { FEEditorStyle::AxisX, FEEditorStyle::AxisY, FEEditorStyle::AxisZ };
 	const float FieldWidth = floorf((Width - 12.0f) / 3.0f);
@@ -64,9 +64,10 @@ static bool RenderVectorFields(const char* ID, glm::vec3& Value, const float Wid
 	{
 		ImGui::PushID(i);
 		ImGui::SetNextItemWidth(FieldWidth);
-		bChanged |= ImGui::DragFloat("##Axis", &Value[i], Speed, 0.0f, 0.0f, "%.2f");
+		bChanged |= ImGui::DragFloat("##Axis", &Value[i], Speed, LowestValue, FLT_MAX, "%.2f", ImGuiSliderFlags_AlwaysClamp);
 		const ImVec2 Min = ImGui::GetItemRectMin();
-		ImGui::GetWindowDrawList()->AddRectFilled(Min, ImVec2(Min.x + 3.0f, ImGui::GetItemRectMax().y), AxisColors[i], 2.0f, ImDrawFlags_RoundCornersLeft);
+		// GetColorU32 applies alpha of the style, so the mark of the axis fades when the fields are disabled.
+		ImGui::GetWindowDrawList()->AddRectFilled(Min, ImVec2(Min.x + 3.0f, ImGui::GetItemRectMax().y), ImGui::GetColorU32(AxisColors[i]), 2.0f, ImDrawFlags_RoundCornersLeft);
 		ImGui::PopID();
 		if (i < 2)
 			ImGui::SameLine(0.0f, 6.0f);
@@ -270,6 +271,38 @@ bool ParticleEffectEditorWindow::RenderEmitterValues(FEParticleEmitter* Emitter,
 		}
 	}
 
+	if (RenderSectionTitle("Shape", Width))
+	{
+		RenderValueLabel("Shape", FieldsX);
+		const char* ShapeNames[4] = { "Point", "Sphere", "Box", "Disc" };
+		int ShapeIndex = static_cast<int>(Emitter->EmissionShape);
+		ImGui::SetNextItemWidth(FieldsWidth);
+		if (ImGui::Combo("##Shape", &ShapeIndex, ShapeNames, 4))
+		{
+			Emitter->EmissionShape = static_cast<FEParticleEmissionShape>(ShapeIndex);
+			bChanged = true;
+		}
+
+		if (Emitter->EmissionShape == FEParticleEmissionShape::Sphere || Emitter->EmissionShape == FEParticleEmissionShape::Disc)
+		{
+			RenderValueLabel("Radius", FieldsX);
+			ImGui::SetNextItemWidth(FieldsWidth);
+			bChanged |= ImGui::DragFloat("##ShapeRadius", &Emitter->ShapeRadius, 0.01f, 0.0f, 10000.0f, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
+		}
+		else if (Emitter->EmissionShape == FEParticleEmissionShape::Box)
+		{
+			RenderValueLabel("Size", FieldsX);
+			bChanged |= RenderVectorFields("ShapeBoxSize", Emitter->ShapeBoxSize, FieldsWidth, 0.01f, 0.0f);
+		}
+
+		if (Emitter->EmissionShape != FEParticleEmissionShape::Point)
+		{
+			RenderValueLabel("Outward", FieldsX);
+			bChanged |= ImGui::Checkbox("##Outward", &Emitter->bVelocityAwayFromShapeCenter);
+			ShowToolTipWithPadding(Emitter->EmissionShape == FEParticleEmissionShape::Disc ? "Particles move away from the center of the disc, the direction below only turns the disc" : "Particles move away from the center of the shape, the direction below is not used");
+		}
+	}
+
 	if (RenderSectionTitle("Start values", Width))
 	{
 		RenderValueLabel("Lifetime", FieldsX);
@@ -278,8 +311,12 @@ bool ParticleEffectEditorWindow::RenderEmitterValues(FEParticleEmitter* Emitter,
 		RenderValueLabel("Speed", FieldsX);
 		bChanged |= RenderRangeFields("Speed", Emitter->MinStartSpeed, Emitter->MaxStartSpeed, FieldsWidth, 0.05f, 0.0f, 10000.0f, "%.1f");
 
+		// A disc is turned by the direction, a sphere and a box with velocity away from their center do not use it.
+		const bool bShapeIsSphereOrBox = Emitter->EmissionShape == FEParticleEmissionShape::Sphere || Emitter->EmissionShape == FEParticleEmissionShape::Box;
+		ImGui::BeginDisabled(bShapeIsSphereOrBox && Emitter->bVelocityAwayFromShapeCenter);
 		RenderValueLabel("Direction", FieldsX);
 		bChanged |= RenderVectorFields("Direction", Emitter->StartDirection, FieldsWidth, 0.01f);
+		ImGui::EndDisabled();
 
 		RenderValueLabel("Spread", FieldsX);
 		ImGui::SetNextItemWidth(FieldsWidth);
