@@ -321,6 +321,14 @@ bool ParticleEffectEditorWindow::RenderEmitterValues(FEParticleEmitter* Emitter,
 		RenderValueLabel("Spread", FieldsX);
 		ImGui::SetNextItemWidth(FieldsWidth);
 		bChanged |= ImGui::DragFloat("##Spread", &Emitter->SpreadAngle, 0.5f, 0.0f, 180.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
+
+		RenderValueLabel("Size", FieldsX);
+		ImGui::SetNextItemWidth(FieldsWidth);
+		bChanged |= ImGui::DragFloat("##Size", &Emitter->StartSize, 0.005f, 0.0f, 1000.0f, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
+
+		RenderValueLabel("Color", FieldsX);
+		ImGui::SetNextItemWidth(FieldsWidth);
+		bChanged |= ImGui::ColorEdit4("##Color", &Emitter->StartColor.x, ImGuiColorEditFlags_DisplayHex);
 	}
 
 	if (RenderSectionTitle("Forces", Width))
