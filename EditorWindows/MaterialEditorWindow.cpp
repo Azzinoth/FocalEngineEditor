@@ -338,7 +338,12 @@ void MaterialEditorWindow::RenderView(const ImRect Area)
 			// In a view that is taller than wide the camera is farther, so the mesh fits into its width.
 			FEAABB MeshAABB = PreviewGameModel->Mesh->GetAABB();
 			const float DistanceInSquareView = glm::length(MeshAABB.GetMax() - MeshAABB.GetMin()) * (PreviewMeshIndex == 1 ? 1.4f : 1.15f);
-			SetViewCameraTarget(MeshAABB.GetCenter(), DistanceInSquareView / std::min(1.0f, Area.GetWidth() / Area.GetHeight()));
+
+			// Mesh stands on the grid, so lines of the grid are not drawn over the material.
+			FETransformComponent& PreviewTransform = PreviewEntity->GetComponent<FETransformComponent>();
+			const glm::vec3 PreviewPosition = glm::vec3(0.0f, -MeshAABB.Transform(glm::mat4_cast(PreviewTransform.GetQuaternion())).GetMin().y, 0.0f);
+			PreviewTransform.SetPosition(PreviewPosition);
+			SetViewCameraTarget(MeshAABB.GetCenter() + PreviewPosition, DistanceInSquareView / std::min(1.0f, Area.GetWidth() / Area.GetHeight()));
 			bCameraShouldBePlacedForPreviewMesh = false;
 		}
 
@@ -350,6 +355,7 @@ void MaterialEditorWindow::RenderView(const ImRect Area)
 	}
 
 	RenderViewToolbar(Area);
+	RenderAxisIndicatorAndGridButton(Area.GetBL());
 	if (bViewIsSmallPictureOverNodeArea)
 		ImGui::GetWindowDrawList()->AddRect(Area.Min, Area.Max, FEEditorStyle::PopupBorder);
 

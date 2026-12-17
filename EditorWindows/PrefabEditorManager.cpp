@@ -96,6 +96,9 @@ void FEPrefabSceneEditorWindow::Render()
 		PREFAB_EDITOR_MANAGER.ApplyModificationsToPrefabScene(this);
 	}
 
+	const ImRect Content = GetWindow()->ContentRegionRect;
+	RenderAxisIndicatorAndGridButton(ImVec2(Content.Min.x, Content.Max.y - ApplyButton->GetSize().y));
+
 	CloseButton->SetSize(ApplyButton->GetSize());
 	CloseButton->SetPosition(ImVec2(GetWindow()->ContentRegionRect.GetWidth() - CloseButton->GetSize().x - 5.0f,
 									GetWindow()->Rect().GetHeight() - CloseButton->GetSize().y - 5.0f));

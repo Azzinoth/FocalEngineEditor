@@ -133,6 +133,8 @@ list(APPEND EDITOR_SOURCE_FILES
 	"FEEditorDragAndDropManager.h"
 	"FEEditorGizmoManager.cpp"
 	"FEEditorGizmoManager.h"
+	"FEEditorGridManager.cpp"
+	"FEEditorGridManager.h"
 	"FEEditorHaloSelectionEffect.cpp"
 	"FEEditorHaloSelectionEffect.h"
 	"FEEditorPreviewManager.cpp"
@@ -251,6 +253,8 @@ file(GLOB EditorWindows_SRC
 )
 
 file(GLOB Editor_Materials_SRC
+	"Resources/Materials/FE_EditorGrid_FS.glsl"
+	"Resources/Materials/FE_EditorGrid_VS.glsl"
 	"Resources/Materials/FE_HaloDrawObject_FS.glsl"
 	"Resources/Materials/FE_HaloDrawObject_INSTANCED_VS.glsl"
 	"Resources/Materials/FE_HaloDrawObject_VS.glsl"

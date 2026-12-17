@@ -60,7 +60,12 @@ static void RenderGizmoIcon(ImDrawList* DrawList, const int GizmoState, const Im
 	}
 }
 
-static const float SceneIconsButtonToGizmoModesSpacing = 10.0f;
+static const float SpacingBetweenButtons = 10.0f;
+
+static float GetGridButtonWidth()
+{
+	return ceilf(38.0f + ImGui::CalcTextSize("Grid").x + 12.0f);
+}
 
 static float GetSceneIconsButtonWidth()
 {
@@ -147,7 +152,7 @@ static void RenderSceneIconsSettingsButton(const float Height)
 	}
 
 	ImGui::PopStyleVar(3);
-	ImGui::SameLine(0.0f, SceneIconsButtonToGizmoModesSpacing);
+	ImGui::SameLine(0.0f, SpacingBetweenButtons);
 }
 
 void GizmosSettingsWindow::Render()
@@ -189,7 +194,7 @@ void GizmosSettingsWindow::Render()
 		Widths[i] = ceilf(SidePadding + IconAreaSize + IconToNameSpacing + ImGui::CalcTextSize(Modes[i].Name).x + SidePadding + 2.0f);
 		TotalWidth += Widths[i];
 	}
-	Size = ImVec2(GetSceneIconsButtonWidth() + SceneIconsButtonToGizmoModesSpacing + TotalWidth, Height);
+	Size = ImVec2(GetGridButtonWidth() + SpacingBetweenButtons + GetSceneIconsButtonWidth() + SpacingBetweenButtons + TotalWidth, Height);
 
 	// Top right corner of the window of focused scene, below its tab.
 	FEEditorSceneWindow* SceneWindow = EDITOR_SCENE_WINDOW_MANAGER.GetSceneWindow(CurrentScene->GetID());
@@ -208,6 +213,8 @@ void GizmosSettingsWindow::Render()
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
 	FEImGuiWindow::Render();
 
+	GRID_MANAGER.RenderGridButton("Grid", ImGui::GetCursorScreenPos(), ImVec2(GetGridButtonWidth(), Height));
+	ImGui::SameLine(0.0f, SpacingBetweenButtons);
 	RenderSceneIconsSettingsButton(Height);
 
 	int ClickedState = -1;

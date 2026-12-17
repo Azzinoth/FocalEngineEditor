@@ -181,6 +181,7 @@ void FEEditor::InitializeResources()
 	GIZMO_MANAGER.InitializeResources();
 	SCENE_GRAPH_WINDOW.InitializeResources();
 	SCENE_ICON_MANAGER.InitializeResources();
+	GRID_MANAGER.InitializeResources();
 	CONTENT_BROWSER_WINDOW.InitializeResources();
 	INSPECTOR_WINDOW.InitializeResources();
 	
@@ -208,6 +209,7 @@ void FEEditor::AfterEngineUpdate()
 	SELECTED.OnCameraUpdate();
 	GIZMO_MANAGER.Update();
 	SCENE_ICON_MANAGER.Update();
+	GRID_MANAGER.Update();
 }
 
 void FEEditor::RenderTemporaryDebugWindow()

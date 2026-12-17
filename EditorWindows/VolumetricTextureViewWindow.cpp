@@ -62,6 +62,7 @@ void VolumetricTextureViewWindow::Render()
 		return;
 
 	RenderInfoOverlay();
+	RenderAxisIndicatorAndGridButton(GetWindow()->ContentRegionRect.GetBL());
 
 	CloseButton->SetSize(ImVec2(GetWindow()->ContentRegionRect.GetWidth() / 10.0f, GetWindow()->Rect().GetHeight() / 20.0f));
 	CloseButton->SetPosition(ImVec2(GetWindow()->ContentRegionRect.GetWidth() - CloseButton->GetSize().x - 5.0f,

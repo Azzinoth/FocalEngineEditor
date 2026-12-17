@@ -84,11 +84,15 @@ FEEntity* FEAssetViewWindow::InjectModelViewCamera()
 	return CameraEntity;
 }
 
-void FEAssetViewWindow::SetViewCameraTarget(const glm::vec3& Target, const float Distance)
+void FEAssetViewWindow::SetViewCameraTarget(glm::vec3 Target, const float Distance)
 {
 	FEEntity* ViewCamera = CAMERA_SYSTEM.GetMainCamera(Scene);
 	if (ViewCamera == nullptr || !ViewCamera->HasComponent<FENativeScriptComponent>())
 		return;
+
+	// Camera starts at the height of the target. At the height of the grid the whole grid would be seen as one line, so the camera is a little higher.
+	if (abs(Target.y) < Distance * 0.04f)
+		Target.y = Distance * 0.04f;
 
 	FENativeScriptComponent& CameraScript = ViewCamera->GetComponent<FENativeScriptComponent>();
 	CameraScript.SetVariableValue("TargetPosition", Target);
@@ -114,6 +118,18 @@ void FEAssetViewWindow::AddViewSkyDome()
 	RESOURCE_MANAGER.SetTag(SkyDomeEntity, EDITOR_RESOURCE_TAG);
 	SkyDomeEntity->GetComponent<FETransformComponent>().SetScale(glm::vec3(100.0f));
 	SkyDomeEntity->AddComponent<FESkyDomeComponent>();
+}
+
+void FEAssetViewWindow::RenderAxisIndicatorAndGridButton(const ImVec2 LeftBottomCorner)
+{
+	const float Margin = 14.0f;
+	const float Radius = FEEditorGridManager::AxisIndicatorRadius;
+	GRID_MANAGER.RenderAxisIndicator(Scene, ImVec2(LeftBottomCorner.x + Margin + Radius, LeftBottomCorner.y - Margin - Radius));
+
+	// Window of an editable scene has the button in its toolbar.
+	const ImVec2 ButtonSize = ImVec2(34.0f, 34.0f);
+	if (!bSceneIsEditable)
+		GRID_MANAGER.RenderGridButton(nullptr, ImVec2(LeftBottomCorner.x + Margin + Radius * 2.0f + 8.0f, LeftBottomCorner.y - Margin - ButtonSize.y), ButtonSize);
 }
 
 void FEAssetViewWindow::ShowToolTipWithPadding(const char* Text)

@@ -3,6 +3,7 @@
 #include "EditorWindows/InspectorWindow.h"
 #include "EditorWindows/SceneWindow/FEEditorSceneWindow.h"
 #include "EditorWindows/SceneWindow/FEEditorSceneWindowManager.h"
+#include "FEEditorGridManager.h"
 #include "FEEditorSceneIconManager.h"
 #include <functional>
 

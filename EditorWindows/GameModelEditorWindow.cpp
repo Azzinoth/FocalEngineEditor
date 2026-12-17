@@ -914,6 +914,8 @@ void GameModelEditorWindow::Render()
 		RenderDistanceBar(ImVec2(BarX, FooterMin.y + 26.0f), ImVec2(FooterMax.x - BarX - FooterButtonsWidth - OverlayPadding * 2.0f, 22.0f));
 	}
 
+	RenderAxisIndicatorAndGridButton(ImVec2(Content.Min.x, bUsingLOD ? FooterMin.y : Content.Max.y));
+
 	const ImVec2 FooterButtonsMin = ImVec2(FooterMax.x - OverlayPadding - FooterButtonsWidth, FooterMin.y + 23.0f);
 	const bool bCancel = RenderButtonAt("##Cancel", "Cancel", FooterButtonsMin, FooterButtonSize, ImGui::GetFontSize());
 	const bool bApply = RenderButtonAt("##Apply", "Apply", ImVec2(FooterButtonsMin.x + FooterButtonSize.x + 10.0f, FooterButtonsMin.y), FooterButtonSize, ImGui::GetFontSize(), true);

@@ -253,8 +253,12 @@ void MeshViewWindow::Render()
 	ImGui::PushFont(nullptr, 15.0f);
 	RenderBoundingBoxSizes(Mesh);
 	RenderToolbar(Mesh);
-	RenderUVLayout(RenderStatusBar(Mesh));
+	const float StatusBarHeight = RenderStatusBar(Mesh);
+	RenderUVLayout(StatusBarHeight);
 	ImGui::PopFont();
+
+	const ImRect Content = GetWindow()->ContentRegionRect;
+	RenderAxisIndicatorAndGridButton(ImVec2(Content.Min.x, Content.Max.y - StatusBarHeight));
 
 	FEEditorSceneWindow::OnRenderEnd();
 }

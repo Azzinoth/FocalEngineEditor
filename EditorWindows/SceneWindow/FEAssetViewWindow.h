@@ -15,10 +15,12 @@ protected:
 	void DeleteViewScene();
 
 	FEEntity* InjectModelViewCamera();
-	void SetViewCameraTarget(const glm::vec3& Target, float Distance);
+	void SetViewCameraTarget(glm::vec3 Target, float Distance);
 
 	FEEntity* AddViewLight(const glm::vec3& Rotation, float Intensity);
 	void AddViewSkyDome();
+
+	void RenderAxisIndicatorAndGridButton(ImVec2 LeftBottomCorner);
 
 	static void ShowToolTipWithPadding(const char* Text);
 public:

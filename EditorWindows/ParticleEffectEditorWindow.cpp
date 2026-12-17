@@ -431,6 +431,7 @@ void ParticleEffectEditorWindow::Render()
 
 	const ImRect View = GetWindow()->ContentRegionRect;
 	RenderPlaybackStrip(View);
+	RenderAxisIndicatorAndGridButton(ImVec2(View.Min.x, View.Max.y - OverlayMargin - PlaybackStripHeight));
 
 	// Emitters and settings are cards over the top corners of the view, they end above the playback strip.
 	const float MaxCardHeight = View.GetHeight() - OverlayMargin * 2.0f - PlaybackStripHeight - 10.0f;

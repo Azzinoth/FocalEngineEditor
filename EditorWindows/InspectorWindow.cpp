@@ -646,8 +646,10 @@ void FEEditorInspectorWindow::DisplayCameraProperties(FEEntity* CameraEntity) co
 
 			CameraComponent.TryToSetViewportSize(PreviewWidth, PreviewHeight);
 			SCENE_ICON_MANAGER.SetIconsHiddenInScene(CurrentScene, true);
+			GRID_MANAGER.SetGridHiddenInScene(CurrentScene, true);
 			RENDERER.Render(CurrentScene);
 			SCENE_ICON_MANAGER.SetIconsHiddenInScene(CurrentScene, false);
+			GRID_MANAGER.SetGridHiddenInScene(CurrentScene, false);
 			CameraPreviewTexture = RENDERER.GetCameraResult(CameraEntity);
 
 			CAMERA_SYSTEM.SetMainCamera(OldMainCameraEntity);

@@ -220,7 +220,16 @@ void FEEditorSceneWindow::Render()
 	}
 	
 	if (bSelfContained)
+	{
+		if (Scene->HasFlag(FESceneFlag::EditorMode))
+		{
+			const ImRect View = GetWindow()->ContentRegionRect;
+			const float CenterToEdge = FEEditorGridManager::AxisIndicatorRadius + 14.0f;
+			GRID_MANAGER.RenderAxisIndicator(Scene, ImVec2(View.Min.x + CenterToEdge, View.Max.y - CenterToEdge));
+		}
+
 		OnRenderEnd();
+	}
 }
 
 void FEEditorSceneWindow::OnRenderEnd()
