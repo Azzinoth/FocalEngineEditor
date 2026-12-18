@@ -85,7 +85,7 @@ if(NOT TARGET VisualNodeSystem)
 endif()
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/SubSystems/FocalEngine/SubSystems/PluginSystem/FEPlugins.cmake)
-fe_optional_plugin(CurlPlugin REPOSITORY Azzinoth/CurlPlugin VERSION 1.0.1 SHA256 7728cfe607928d7ffcbab139c4bd4bed0a37be1b4f87fda81efdc634f34c9bc7 RESULT_VARIABLE CURL_PLUGIN_INSTALLED)
+fe_optional_plugin(CurlPlugin REPOSITORY Azzinoth/CurlPlugin VERSION 1.0.2 SHA256 d93200b9898e4dae82402e8e0d19e83e1c4949865f6958c872e727d1cdb0dae4 RESULT_VARIABLE CURL_PLUGIN_INSTALLED)
 
 if(NOT TARGET FocalEngine)
 	add_subdirectory(SubSystems/FocalEngine)
