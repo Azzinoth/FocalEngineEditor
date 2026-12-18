@@ -5,11 +5,11 @@
 
 class FEEditorMaterialNode : public VisNodeSys::Node
 {
-	char* IncompatibleTypesMsg = "Incompatible socket types.";
-	char* TooManyConnectionsMsg = "Too many connections.";
-	char* IncompatibleResolutionMsg = "Incompatible texture resolution.";
-	char* CantInferResolutionMsg = "Can't infer texture resolution.";
-	char* TooManyConnectionOfThisTypeMsg = "Too many connections of this type.";
+	static inline char IncompatibleTypesMsg[] = "Incompatible socket types.";
+	static inline char TooManyConnectionsMsg[] = "Too many connections.";
+	static inline char IncompatibleResolutionMsg[] = "Incompatible texture resolution.";
+	static inline char CantInferResolutionMsg[] = "Can't infer texture resolution.";
+	static inline char TooManyConnectionOfThisTypeMsg[] = "Too many connections of this type.";
 
 	FEMaterial* Data = nullptr;
 	

@@ -9,7 +9,7 @@ add_definitions(-D_UNICODE)
 
 # set the project name
 project(FocalEngineEditor)
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(FOCAL_ENGINE_EDITOR_ENABLE_TESTS "Enable tests" OFF)

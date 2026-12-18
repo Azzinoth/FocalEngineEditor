@@ -197,9 +197,8 @@ bool FEProjectBuildSystem::BuildExecutable(FEProject* ProjectToBuild)
 	std::string EnginePath = FILE_SYSTEM.GetCurrentWorkingPath() + "/" + std::string(ENGINE_FOLDER) + "/";
 	FilesToCopy.push_back({ EnginePath + "CMakeLists.txt", VSProjectDirectory + "SubSystems/FocalEngine/CMakeLists.txt" });
 	FilesToCopy.push_back({ EnginePath + "ResourceManager/Config.h.in", VSProjectDirectory + "SubSystems/FocalEngine/ResourceManager/Config.h.in" });
-	FilesToCopy.push_back({ EnginePath + "Core/VersionInfo/UpdateProjectVersion.cmake", VSProjectDirectory + "SubSystems/FocalEngine/Core/VersionInfo/UpdateProjectVersion.cmake" });
-	FilesToCopy.push_back({ EnginePath + "Core/VersionInfo/ProjectVersion.h.in", VSProjectDirectory + "SubSystems/FocalEngine/Core/VersionInfo/ProjectVersion.h.in" });
 	FilesToCopy.push_back({ EnginePath + "SubSystems/FEBasicApplication/CMakeLists.txt", VSProjectDirectory + "SubSystems/FocalEngine/SubSystems/FEBasicApplication/CMakeLists.txt" });
+	FilesToCopy.push_back({ EnginePath + "SubSystems/FEBasicApplication/VersionInfo/FEVersionInfo.cmake", VSProjectDirectory + "SubSystems/FocalEngine/SubSystems/FEBasicApplication/VersionInfo/FEVersionInfo.cmake" });
 	FilesToCopy.push_back({ EnginePath + "SubSystems/FEBasicApplication/VersionInfo/UpdateProjectVersion.cmake", VSProjectDirectory + "SubSystems/FocalEngine/SubSystems/FEBasicApplication/VersionInfo/UpdateProjectVersion.cmake" });
 	FilesToCopy.push_back({ EnginePath + "SubSystems/FEBasicApplication/VersionInfo/ProjectVersion.h.in", VSProjectDirectory + "SubSystems/FocalEngine/SubSystems/FEBasicApplication/VersionInfo/ProjectVersion.h.in" });
 

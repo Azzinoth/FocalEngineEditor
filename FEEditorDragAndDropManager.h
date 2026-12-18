@@ -19,7 +19,7 @@ private:
 public:
 	DragAndDropTarget();
 	DragAndDropTarget(FE_OBJECT_TYPE AcceptedType, std::function<bool(FEObject*, void**)> Callback, void** UserData = nullptr, std::string ToolTipText = "");
-	DragAndDropTarget(std::vector<FE_OBJECT_TYPE>& AcceptedTypes, std::function<bool(FEObject*, void**)> Callback, void** UserData, std::vector<std::string>& ToolTipTexts);
+	DragAndDropTarget(const std::vector<FE_OBJECT_TYPE>& AcceptedTypes, std::function<bool(FEObject*, void**)> Callback, void** UserData, const std::vector<std::string>& ToolTipTexts);
 	~DragAndDropTarget();
 
 	void SetActive(bool Active);
@@ -42,7 +42,7 @@ public:
 
 	void InitializeResources();
 	DragAndDropTarget* AddTarget(FE_OBJECT_TYPE AcceptedType, std::function<bool(FEObject*, void**)> Callback, void** UserData = nullptr, std::string ToolTipText = "");
-	DragAndDropTarget* AddTarget(std::vector<FE_OBJECT_TYPE>& AcceptedTypes, std::function<bool(FEObject*, void**)> Callback, void** UserData, std::vector<std::string>& ToolTipTexts);
+	DragAndDropTarget* AddTarget(const std::vector<FE_OBJECT_TYPE>& AcceptedTypes, std::function<bool(FEObject*, void**)> Callback, void** UserData, const std::vector<std::string>& ToolTipTexts);
 	DragAndDropTarget* AddTarget(DragAndDropTarget* NewTarget);
 
 	void Render() const;
