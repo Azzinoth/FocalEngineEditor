@@ -406,12 +406,4 @@ if(NOT USE_STATIC_RUNTIME)
     )
 endif()
 
-add_custom_command(TARGET FocalEngineEditor PRE_BUILD
-    COMMAND ${CMAKE_COMMAND}
-        -D PROJECT_VERSION_PREFIX=FE_EDITOR_
-        -D PROJECT_VERSION_MAJOR=0
-        -D PROJECT_VERSION_MINOR=2
-        -D PROJECT_VERSION_PATCH=0
-        -D PROJECT_VERSION_DIR=${CMAKE_CURRENT_SOURCE_DIR}/VersionInfo
-        -P ${CMAKE_CURRENT_SOURCE_DIR}/VersionInfo/UpdateProjectVersion.cmake
-)
+fe_add_version_info(FocalEngineEditor FE_EDITOR_ 0.2.0)
