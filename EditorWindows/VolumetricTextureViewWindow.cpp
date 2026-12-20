@@ -13,7 +13,7 @@ VolumetricTextureViewWindow::VolumetricTextureViewWindow(FETexture* TextureToVie
 
 	MaterialFor3DTextures = RESOURCE_MANAGER.CreateNewMaterial("MaterialFor3DTexturesView");
 	MaterialFor3DTextures->SetMaterialType(FEMaterialType::Volumetric);
-	MaterialFor3DTextures->SetBlendMode(FEMaterialBlendMode::Additive);
+	MaterialFor3DTextures->SetBlendMode(FEBlendMode::Additive);
 	MaterialFor3DTextures->SetShader(VOLUME_SYSTEM.GetVolumetricShaders()[0]);
 	MaterialFor3DTextures->SetTextureOverride("VolumeTexture", TextureToView->GetID());
 	RESOURCE_MANAGER.SetTag(MaterialFor3DTextures, EDITOR_RESOURCE_TAG);

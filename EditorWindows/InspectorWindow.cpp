@@ -1235,7 +1235,7 @@ void FEEditorInspectorWindow::DisplayVolumeProperties(FEEntity* VolumeEntity)
 		{
 			FENewMaterial* DefaultStartingMaterial = RESOURCE_MANAGER.CreateNewMaterial();
 			DefaultStartingMaterial->SetMaterialType(FEMaterialType::Volumetric);
-			DefaultStartingMaterial->SetBlendMode(FEMaterialBlendMode::Additive);
+			DefaultStartingMaterial->SetBlendMode(FEBlendMode::Additive);
 			DefaultStartingMaterial->SetShader(VOLUME_SYSTEM.GetVolumetricShaders()[0]);
 			VolumeComponent.SetMaterial(DefaultStartingMaterial);
 		}

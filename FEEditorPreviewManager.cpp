@@ -54,7 +54,7 @@ void FEEditorPreviewManager::InitializeResources()
 
 	MaterialFor3DTextures = RESOURCE_MANAGER.CreateNewMaterial("MaterialFor3DTexturesPreview");
 	MaterialFor3DTextures->SetMaterialType(FEMaterialType::Volumetric);
-	MaterialFor3DTextures->SetBlendMode(FEMaterialBlendMode::Additive);
+	MaterialFor3DTextures->SetBlendMode(FEBlendMode::Additive);
 	MaterialFor3DTextures->SetShader(VOLUME_SYSTEM.GetVolumetricShaders()[0]);
 	RESOURCE_MANAGER.SetTag(MaterialFor3DTextures, EDITOR_RESOURCE_TAG);
 }
