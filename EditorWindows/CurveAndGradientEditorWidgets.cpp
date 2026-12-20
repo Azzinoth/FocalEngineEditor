@@ -116,29 +116,119 @@ static void RenderFieldName(const char* Name, const bool bFirstInLine)
 	ImGui::SameLine(0.0f, 8.0f);
 }
 
+// Line of an easing function, from this key at the left to the next key at the right.
+static void RenderEasingPicture(const FEEasingFunction Function, const ImVec2 Min, const ImVec2 Size, const ImU32 LineColor, const float LineThickness, const bool bWithLinesOfZeroAndOne)
+{
+	// Values from 0 to 1 take the middle of the height, the rest is for functions that go outside.
+	const float PlaceForOvershoot = Size.y * 0.24f;
+	const float SidePadding = 3.0f;
+	const ImVec2 Max = ImVec2(Min.x + Size.x, Min.y + Size.y);
+	const auto ValueToY = [&](const float Value) { return Max.y - PlaceForOvershoot - Value * (Size.y - PlaceForOvershoot * 2.0f); };
+
+	std::vector<ImVec2> Points;
+	for (float X = SidePadding; X <= Size.x - SidePadding; X += 1.0f)
+		Points.push_back(ImVec2(Min.x + X, ValueToY(FEEasing::GetEasedFactor(Function, (X - SidePadding) / (Size.x - SidePadding * 2.0f)))));
+
+	// Constant keeps the value of this key, the line goes up only at the next key.
+	if (Function == FEEasingFunction::Constant)
+		Points.push_back(ImVec2(Points.back().x, ValueToY(1.0f)));
+
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	DrawList->AddRectFilled(Min, Max, FEEditorStyle::Background, 3.0f);
+	if (bWithLinesOfZeroAndOne)
+	{
+		DrawList->AddLine(ImVec2(Min.x + 1.0f, ValueToY(0.0f)), ImVec2(Max.x - 1.0f, ValueToY(0.0f)), FEEditorStyle::CardBorder);
+		DrawList->AddLine(ImVec2(Min.x + 1.0f, ValueToY(1.0f)), ImVec2(Max.x - 1.0f, ValueToY(1.0f)), FEEditorStyle::CardBorder);
+		DrawList->AddRect(Min, Max, FEEditorStyle::CardBorder, 3.0f);
+	}
+
+	DrawList->AddPolyline(Points.data(), static_cast<int>(Points.size()), LineColor, ImDrawFlags_None, LineThickness);
+}
+
+static const ImVec2 EasingCellPictureSize = ImVec2(52.0f, 24.0f);
+static const float EasingCellPadding = 3.0f;
+
+// Small picture of an easing function that can be clicked, with its name at the right if NameWidth is not 0.
+static void RenderEasingCell(const FEEasingFunction Function, FEEasingFunction& SelectedFunction, FEEasingFunction& FunctionUnderMouse, const float NameWidth)
+{
+	const ImVec2 Min = ImGui::GetCursorScreenPos();
+	const ImVec2 CellSize = ImVec2(EasingCellPictureSize.x + EasingCellPadding * 2.0f + NameWidth, EasingCellPictureSize.y + EasingCellPadding * 2.0f);
+	ImGui::PushID(static_cast<int>(Function));
+	if (ImGui::Selectable("##EasingFunction", Function == SelectedFunction, ImGuiSelectableFlags_None, CellSize))
+		SelectedFunction = Function;
+	ImGui::PopID();
+
+	if (ImGui::IsItemHovered())
+		FunctionUnderMouse = Function;
+
+	RenderEasingPicture(Function, ImVec2(Min.x + EasingCellPadding, Min.y + EasingCellPadding), EasingCellPictureSize, Function == SelectedFunction ? FEEditorStyle::Accent : FEEditorStyle::Text, 1.5f, false);
+	if (NameWidth != 0.0f)
+		RenderTextAt(ImVec2(Min.x + CellSize.x - NameWidth + 8.0f, Min.y + (CellSize.y - ImGui::GetFontSize()) / 2.0f), FEEditorStyle::Text, FEEasing::GetFunctionName(Function).c_str(), ImGui::GetFontSize());
+}
+
 static bool RenderInterpolationList(FEEasingFunction& Interpolation)
 {
-	bool bChanged = false;
+	const FEEasingFunction PreviousInterpolation = Interpolation;
 	RenderFieldName("To next key", false);
 	ImGui::SetNextItemWidth(190.0f);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 8.0f));
-	if (ImGui::BeginCombo("##Interpolation", FEEasing::GetFunctionName(Interpolation).c_str(), ImGuiComboFlags_HeightLarge))
+	if (ImGui::BeginCombo("##Interpolation", FEEasing::GetFunctionName(Interpolation).c_str(), ImGuiComboFlags_HeightLargest))
 	{
-		for (size_t i = 0; i < FEEasing::GetFunctionCount(); i++)
+		const float FamilyNameWidth = 104.0f;
+		const float CellSpacing = 4.0f;
+		const ImVec2 CellSize = ImVec2(EasingCellPictureSize.x + EasingCellPadding * 2.0f, EasingCellPictureSize.y + EasingCellPadding * 2.0f);
+		const ImVec2 BigPictureSize = ImVec2(250.0f, 190.0f);
+		// Function under the mouse is shown big, the selected one if the mouse is not over a function.
+		FEEasingFunction FunctionOfBigPicture = Interpolation;
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(CellSpacing, CellSpacing));
+
+		// Constant and Linear have their names, the other functions are in a table: a row for each family, columns In, Out and In-out.
+		ImGui::BeginGroup();
+		RenderEasingCell(FEEasingFunction::Constant, Interpolation, FunctionOfBigPicture, 84.0f);
+		ImGui::SameLine();
+		RenderEasingCell(FEEasingFunction::Linear, Interpolation, FunctionOfBigPicture, 84.0f);
+
+		ImGui::Dummy(ImVec2(FamilyNameWidth + (CellSize.x + CellSpacing) * 3.0f, AxisFontSize + 5.0f));
+		const ImVec2 ColumnNamesMin = ImGui::GetItemRectMin();
+		const char* ColumnNames[3] = { "In", "Out", "In-out" };
+		for (int i = 0; i < 3; i++)
 		{
-			const FEEasingFunction Function = static_cast<FEEasingFunction>(i);
-			if (ImGui::Selectable(FEEasing::GetFunctionName(Function).c_str(), Function == Interpolation))
+			const float ColumnX = ColumnNamesMin.x + FamilyNameWidth + CellSpacing + (CellSize.x + CellSpacing) * static_cast<float>(i);
+			RenderTextAt(ImVec2(ColumnX + (CellSize.x - GetTextWidth(ColumnNames[i], AxisFontSize)) / 2.0f, ColumnNamesMin.y + 4.0f), FEEditorStyle::TextDisabled, ColumnNames[i], AxisFontSize);
+		}
+
+		for (size_t FirstFunctionOfFamily = static_cast<size_t>(FEEasingFunction::SineIn); FirstFunctionOfFamily < FEEasing::GetFunctionCount(); FirstFunctionOfFamily += 3)
+		{
+			// Name of a family is the name of its functions without the last word.
+			std::string FamilyName = FEEasing::GetFunctionName(static_cast<FEEasingFunction>(FirstFunctionOfFamily));
+			FamilyName = FamilyName.substr(0, FamilyName.rfind(' '));
+			ImGui::Dummy(ImVec2(FamilyNameWidth, CellSize.y));
+			RenderTextAt(ImVec2(ImGui::GetItemRectMin().x + 2.0f, ImGui::GetItemRectMin().y + (CellSize.y - ImGui::GetFontSize()) / 2.0f), FEEditorStyle::TextMuted, FamilyName.c_str(), ImGui::GetFontSize());
+			for (size_t i = 0; i < 3; i++)
 			{
-				Interpolation = Function;
-				bChanged = true;
+				ImGui::SameLine();
+				RenderEasingCell(static_cast<FEEasingFunction>(FirstFunctionOfFamily + i), Interpolation, FunctionOfBigPicture, 0.0f);
 			}
 		}
 
+		ImGui::EndGroup();
+
+		ImGui::SameLine(0.0f, 12.0f);
+		ImGui::BeginGroup();
+		ImGui::TextUnformatted(FEEasing::GetFunctionName(FunctionOfBigPicture).c_str());
+		ImGui::Dummy(BigPictureSize);
+		RenderEasingPicture(FunctionOfBigPicture, ImGui::GetItemRectMin(), BigPictureSize, FEEditorStyle::Text, 2.0f, true);
+		ImGui::Dummy(ImVec2(BigPictureSize.x, AxisFontSize));
+		RenderTextAt(ImGui::GetItemRectMin(), FEEditorStyle::TextDisabled, "this key", AxisFontSize);
+		RenderTextAt(ImVec2(ImGui::GetItemRectMax().x - GetTextWidth("next key", AxisFontSize), ImGui::GetItemRectMin().y), FEEditorStyle::TextDisabled, "next key", AxisFontSize);
+		ImGui::EndGroup();
+
+		ImGui::PopStyleVar();
 		ImGui::EndCombo();
 	}
 
 	ImGui::PopStyleVar();
-	return bChanged;
+	return Interpolation != PreviousInterpolation;
 }
 
 static bool RenderNoKeyIsSelected(const size_t KeyCount, const int SelectedKeyIndex)
