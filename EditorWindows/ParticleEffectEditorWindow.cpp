@@ -6,6 +6,10 @@ static const float OverlayMargin = 14.0f;
 static const float PlaybackStripHeight = 54.0f;
 static const float SectionTitleHeight = 30.0f;
 static const float SmallFontSize = 16.0f;
+static const float TinyFontSize = 13.0f;
+
+FEUUID ParticleEffectEditorWindow::ParticleEffectIDOfTextureSelection;
+FEUUID ParticleEffectEditorWindow::EmitterIDOfTextureSelection;
 
 static void RenderPoolUsageBarAt(const ImVec2 Min, const float Width, const size_t AliveParticleCount, const size_t MaxParticleCount)
 {
@@ -77,6 +81,158 @@ static bool RenderVectorFields(const char* ID, glm::vec3& Value, const float Wid
 	return bChanged;
 }
 
+struct BlendModeOfParticles
+{
+	FEBlendMode Mode;
+	const char* Name;
+	const char* Effect;
+	const char* Use;
+	const char* Formula;
+};
+
+// Opaque and Masked are not here, particles with them are drawn as Additive.
+static const BlendModeOfParticles BlendModesOfParticles[] = {
+	{ FEBlendMode::Translucent, "Translucent", "Covers the scene by its alpha.", "Smoke, dust, leaves.", "scene x (1 - alpha) + color x alpha" },
+	{ FEBlendMode::Additive, "Additive", "Color is added to the scene.", "Fire, sparks, glow.", "scene + color x alpha" },
+	{ FEBlendMode::PremultipliedAlpha, "Premultiplied alpha", "Texture colors are multiplied by alpha.", "Fire with smoke in one texture.", "scene x (1 - alpha) + color" },
+	{ FEBlendMode::Multiply, "Multiply", "Scene is multiplied by the color.", "Shadows, dirt, tinted glass.", "scene x color" }
+};
+
+static const BlendModeOfParticles& GetBlendModeOfParticles(const FEBlendMode Mode)
+{
+	for (const BlendModeOfParticles& BlendMode : BlendModesOfParticles)
+	{
+		if (BlendMode.Mode == Mode)
+			return BlendMode;
+	}
+
+	return BlendModesOfParticles[1];
+}
+
+static FETexture* GetBlendModePicture(const FEBlendMode Mode)
+{
+	static std::unordered_map<FEBlendMode, FETexture*> Pictures;
+	if (Pictures.find(Mode) != Pictures.end())
+		return Pictures[Mode];
+
+	const int Width = 248;
+	const int Height = 140;
+	const glm::vec3 ParticleColor = glm::vec3(1.0f, 0.55f, 0.25f);
+	const glm::vec3 DarkMiddleColor = glm::vec3(0.16f, 0.15f, 0.15f);
+	std::vector<unsigned char> Pixels(static_cast<size_t>(Width) * Height * 4, 255);
+	for (int y = 0; y < Height; y++)
+	{
+		const float DistanceFromBandMiddle = fabsf((y + 0.5f) / Height - 0.5f) / 0.3f;
+		const float Alpha = glm::clamp((1.0f - DistanceFromBandMiddle) / 0.35f, 0.0f, 1.0f);
+		// Band for PremultipliedAlpha has a dark middle with alpha and a glow without alpha around it.
+		const float DarkMiddleAlpha = glm::clamp((0.45f - DistanceFromBandMiddle) / 0.2f, 0.0f, 1.0f);
+		const float Glow = glm::clamp(1.0f - DistanceFromBandMiddle, 0.0f, 1.0f) * (1.0f - DarkMiddleAlpha);
+		for (int x = 0; x < Width; x++)
+		{
+			const glm::vec3 Scene = glm::vec3((x + 0.5f) / Width);
+			glm::vec3 Result;
+			switch (Mode)
+			{
+				case FEBlendMode::Translucent:
+					Result = glm::mix(Scene, ParticleColor, Alpha);
+					break;
+
+				case FEBlendMode::PremultipliedAlpha:
+					Result = Scene * (1.0f - DarkMiddleAlpha) + DarkMiddleColor * DarkMiddleAlpha + ParticleColor * Glow;
+					break;
+
+				case FEBlendMode::Multiply:
+					Result = Scene * glm::mix(glm::vec3(1.0f), ParticleColor, Alpha);
+					break;
+
+				default:
+					Result = Scene + ParticleColor * Alpha;
+			}
+
+			unsigned char* Pixel = &Pixels[(static_cast<size_t>(y) * Width + x) * 4];
+			for (int i = 0; i < 3; i++)
+				Pixel[i] = static_cast<unsigned char>(glm::clamp(Result[i], 0.0f, 1.0f) * 255.0f);
+		}
+	}
+
+	FETexture* Picture = RESOURCE_MANAGER.RawDataToFETexture(Pixels.data(), Width, Height, GL_RGBA8);
+	RESOURCE_MANAGER.SetTag(Picture, EDITOR_RESOURCE_TAG);
+	Pictures[Mode] = Picture;
+	return Picture;
+}
+
+static bool RenderBlendModeList(FEBlendMode& BlendMode)
+{
+	const float ListWidth = 470.0f;
+	const ImVec2 RowSize = ImVec2(ListWidth - 16.0f, 78.0f);
+	const ImVec2 PictureSize = ImVec2(124.0f, 70.0f);
+	const BlendModeOfParticles& SelectedBlendMode = GetBlendModeOfParticles(BlendMode);
+	const FEBlendMode PreviousBlendMode = BlendMode;
+	const ImVec2 FieldMin = ImGui::GetCursorScreenPos();
+	const float FieldHeight = ImGui::GetFrameHeight();
+
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 8.0f));
+	ImGui::SetNextWindowSizeConstraints(ImVec2(ListWidth, 0.0f), ImVec2(ListWidth, FLT_MAX));
+	if (ImGui::BeginCombo("##BlendMode", "", ImGuiComboFlags_HeightLargest))
+	{
+		ImDrawList* DrawList = ImGui::GetWindowDrawList();
+		for (const BlendModeOfParticles& CurrentBlendMode : BlendModesOfParticles)
+		{
+			const ImVec2 Min = ImGui::GetCursorScreenPos();
+			ImGui::PushID(CurrentBlendMode.Name);
+			if (ImGui::Selectable("##BlendMode", &CurrentBlendMode == &SelectedBlendMode, 0, RowSize))
+				BlendMode = CurrentBlendMode.Mode;
+			ImGui::PopID();
+
+			const ImVec2 PictureMin = ImVec2(Min.x + 4.0f, Min.y + 4.0f);
+			DrawList->AddImageRounded(GetBlendModePicture(CurrentBlendMode.Mode)->GetTextureID(), PictureMin, ImVec2(PictureMin.x + PictureSize.x, PictureMin.y + PictureSize.y), ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), IM_COL32_WHITE, 3.0f);
+			const float TextX = PictureMin.x + PictureSize.x + 12.0f;
+			RenderTextAt(ImVec2(TextX, Min.y + 5.0f), FEEditorStyle::Text, CurrentBlendMode.Name, SmallFontSize);
+			RenderTextAt(ImVec2(TextX, Min.y + 27.0f), FEEditorStyle::TextMuted, CurrentBlendMode.Effect, TinyFontSize);
+			RenderTextAt(ImVec2(TextX, Min.y + 43.0f), FEEditorStyle::TextDisabled, CurrentBlendMode.Use, TinyFontSize);
+			RenderTextAt(ImVec2(TextX, Min.y + 59.0f), FEEditorStyle::Accent, CurrentBlendMode.Formula, TinyFontSize);
+		}
+
+		ImGui::EndCombo();
+	}
+
+	ImGui::PopStyleVar();
+
+	const float PictureHeight = FieldHeight - 6.0f;
+	const float PictureWidth = floorf(PictureHeight * PictureSize.x / PictureSize.y);
+	const ImVec2 PictureMin = ImVec2(FieldMin.x + 3.0f, FieldMin.y + 3.0f);
+	ImGui::GetWindowDrawList()->AddImageRounded(GetBlendModePicture(SelectedBlendMode.Mode)->GetTextureID(), PictureMin, ImVec2(PictureMin.x + PictureWidth, PictureMin.y + PictureHeight), ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), IM_COL32_WHITE, 2.0f);
+	RenderTextAt(ImVec2(PictureMin.x + PictureWidth + 8.0f, FieldMin.y + (FieldHeight - SmallFontSize) / 2.0f), FEEditorStyle::Text, SelectedBlendMode.Name, SmallFontSize);
+	return BlendMode != PreviousBlendMode;
+}
+
+// Texture over squares that show where it is transparent, without a texture it is the soft round dot that particles are drawn as.
+static void RenderTextureOfParticlesAt(FETexture* Texture, const ImVec2 Min, const float Size, const ImU32 BorderColor)
+{
+	const ImVec2 Max = ImVec2(Min.x + Size, Min.y + Size);
+	const float SquareSize = Size / 13.0f;
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	DrawList->AddRectFilled(Min, Max, IM_COL32(0x0C, 0x0D, 0x10, 255));
+	for (int Row = 0; Row < 13; Row++)
+	{
+		for (int Column = Row % 2; Column < 13; Column += 2)
+			DrawList->AddRectFilled(ImVec2(Min.x + Column * SquareSize, Min.y + Row * SquareSize), ImVec2(Min.x + (Column + 1) * SquareSize, Min.y + (Row + 1) * SquareSize), IM_COL32(0x26, 0x29, 0x2F, 255));
+	}
+
+	if (Texture != nullptr)
+	{
+		DrawList->AddImage(Texture->GetTextureID(), Min, Max);
+	}
+	else
+	{
+		const int CircleCount = static_cast<int>(Size / 2.0f);
+		for (int i = 0; i < CircleCount; i++)
+			DrawList->AddCircleFilled(ImVec2(Min.x + Size / 2.0f, Min.y + Size / 2.0f), Size / 2.0f * (1.0f - static_cast<float>(i) / CircleCount), IM_COL32(255, 255, 255, 255 / CircleCount + 1), 32);
+	}
+
+	DrawList->AddRect(Min, Max, BorderColor);
+}
+
 ParticleEffectEditorWindow::ParticleEffectEditorWindow(FEParticleEffect* ParticleEffect) : FEAssetViewWindow(ParticleEffect == nullptr ? nullptr : CreateViewScene("Particle effect view scene"))
 {
 	if (ParticleEffect == nullptr)
@@ -88,6 +244,7 @@ ParticleEffectEditorWindow::ParticleEffectEditorWindow(FEParticleEffect* Particl
 
 	PreviewEntity = Scene->CreateEntity("Particle effect view preview");
 	PreviewEntity->AddComponent<FEParticleComponent>(ParticleEffect);
+	TextureTarget = DRAG_AND_DROP_MANAGER.AddTarget(FE_TEXTURE, DragAndDropTextureCallback, reinterpret_cast<void**>(this), "Drop to assign texture");
 
 	FEEntity* ViewCamera = InjectModelViewCamera();
 	if (ViewCamera != nullptr)
@@ -102,6 +259,7 @@ ParticleEffectEditorWindow::ParticleEffectEditorWindow(FEParticleEffect* Particl
 
 ParticleEffectEditorWindow::~ParticleEffectEditorWindow()
 {
+	delete TextureTarget;
 	DeleteViewScene();
 }
 
@@ -340,6 +498,9 @@ bool ParticleEffectEditorWindow::RenderEmitterValues(FEParticleEmitter* Emitter,
 	if (RenderSectionTitle("Over lifetime", Width))
 		bChanged |= RenderOverLifetimeValues(Emitter, FieldsX, FieldsWidth);
 
+	if (RenderSectionTitle("Rendering", Width))
+		bChanged |= RenderRenderingValues(Emitter, FieldsX, FieldsWidth);
+
 	ImGui::PopStyleVar(2);
 	ImGui::PopStyleColor();
 	ImGui::PopFont();
@@ -421,6 +582,73 @@ bool ParticleEffectEditorWindow::RenderOverLifetimeValues(FEParticleEmitter* Emi
 
 	ImGui::PopStyleVar(3);
 	return bChanged;
+}
+
+bool ParticleEffectEditorWindow::RenderRenderingValues(FEParticleEmitter* Emitter, const float FieldsX, const float FieldsWidth)
+{
+	const float TextureSlotSize = 104.0f;
+	const ImVec2 ButtonSize = ImVec2(96.0f, 30.0f);
+	const float RightX = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+	FETexture* Texture = RESOURCE_MANAGER.GetTexture(Emitter->TextureID);
+	bool bChanged = false;
+
+	const ImVec2 SlotMin = ImVec2(ImGui::GetCursorScreenPos().x + 8.0f, ImGui::GetCursorScreenPos().y + 2.0f);
+	ImGui::SetCursorScreenPos(SlotMin);
+	bool bChangeTexture = ImGui::InvisibleButton("##TextureSlot", ImVec2(TextureSlotSize, TextureSlotSize));
+	TextureTarget->StickToItem();
+	RenderTextureOfParticlesAt(Texture, SlotMin, TextureSlotSize, ImGui::IsItemHovered() ? FEEditorStyle::Accent : FEEditorStyle::ButtonBorder);
+
+	const float TextX = SlotMin.x + TextureSlotSize + 14.0f;
+	const std::string TextureFacts = Texture != nullptr ? std::to_string(Texture->GetWidth()) + " x " + std::to_string(Texture->GetHeight()) : "Particles are soft round dots";
+	RenderTextAt(ImVec2(TextX, SlotMin.y + 2.0f), FEEditorStyle::TextMuted, "Texture", SmallFontSize);
+	RenderTextAt(ImVec2(TextX, SlotMin.y + 24.0f), Texture != nullptr ? FEEditorStyle::Text : FEEditorStyle::TextDisabled, Texture != nullptr ? Texture->GetName() : "None", SmallFontSize, RightX - TextX);
+	RenderTextAt(ImVec2(TextX, SlotMin.y + 46.0f), FEEditorStyle::TextDisabled, TextureFacts, TinyFontSize, RightX - TextX);
+
+	const float ButtonY = SlotMin.y + TextureSlotSize - ButtonSize.y;
+	bChangeTexture |= RenderButtonAt("##ChangeTexture", "Change...", ImVec2(TextX, ButtonY), ButtonSize, SmallFontSize);
+	if (bChangeTexture)
+	{
+		ParticleEffectIDOfTextureSelection = ParticleEffectID;
+		EmitterIDOfTextureSelection = Emitter->ID;
+		SELECT_FEOBJECT_POPUP.Show(FE_TEXTURE, ChangeTextureCallback, Texture);
+	}
+
+	if (Texture != nullptr && RenderButtonAt("##RemoveTexture", "Remove", ImVec2(TextX + ButtonSize.x + 6.0f, ButtonY), ButtonSize, SmallFontSize))
+	{
+		Emitter->TextureID = FEUUID();
+		bChanged = true;
+	}
+
+	ImGui::SetCursorScreenPos(ImVec2(SlotMin.x - 8.0f, SlotMin.y + TextureSlotSize + 10.0f));
+	RenderValueLabel("Blend mode", FieldsX);
+	ImGui::SetNextItemWidth(FieldsWidth);
+	bChanged |= RenderBlendModeList(Emitter->BlendMode);
+	return bChanged;
+}
+
+bool ParticleEffectEditorWindow::SetTextureOfEmitter(const FEUUID& ParticleEffectID, const FEUUID& EmitterID, const FEObject* Texture)
+{
+	FEParticleEffect* ParticleEffect = RESOURCE_MANAGER.GetParticleEffect(ParticleEffectID);
+	FEParticleEmitter* Emitter = ParticleEffect == nullptr ? nullptr : ParticleEffect->GetEmitterByID(EmitterID);
+	if (Emitter == nullptr || Texture == nullptr || Texture->GetType() != FE_TEXTURE)
+		return false;
+
+	// "No texture" of the texture list removes the texture.
+	Emitter->TextureID = Texture == RESOURCE_MANAGER.NoTexture ? FEUUID() : Texture->GetID();
+	PROJECT_MANAGER.GetCurrent()->SetModified(true);
+	return true;
+}
+
+void ParticleEffectEditorWindow::ChangeTextureCallback(const std::vector<FEObject*> SelectionsResult)
+{
+	if (SelectionsResult.size() == 1)
+		SetTextureOfEmitter(ParticleEffectIDOfTextureSelection, EmitterIDOfTextureSelection, SelectionsResult[0]);
+}
+
+bool ParticleEffectEditorWindow::DragAndDropTextureCallback(FEObject* Object, void** Window)
+{
+	const ParticleEffectEditorWindow* WindowOfTarget = reinterpret_cast<ParticleEffectEditorWindow*>(Window);
+	return SetTextureOfEmitter(WindowOfTarget->ParticleEffectID, WindowOfTarget->SelectedEmitterID, Object);
 }
 
 void ParticleEffectEditorWindow::RenderSettings(const ImVec2 RightTopCorner, const float MaxHeight)

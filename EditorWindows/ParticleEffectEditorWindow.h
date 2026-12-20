@@ -19,6 +19,14 @@ class ParticleEffectEditorWindow : public FEAssetViewWindow
 	CurveEditorWidget SizeOverLifetimeEditor;
 	float HeightOfOverLifetimeEditorPopup = 0.0f;
 
+	DragAndDropTarget* TextureTarget = nullptr;
+	static bool DragAndDropTextureCallback(FEObject* Object, void** Window);
+	static FEUUID ParticleEffectIDOfTextureSelection;
+	static FEUUID EmitterIDOfTextureSelection;
+	static void ChangeTextureCallback(std::vector<FEObject*> SelectionsResult);
+	// Returns true if the texture was set.
+	static bool SetTextureOfEmitter(const FEUUID& ParticleEffectID, const FEUUID& EmitterID, const FEObject* Texture);
+
 	void RenderPlaybackStrip(ImRect View);
 	void RenderEmitters(ImVec2 Min, float MaxHeight);
 	void RenderSettings(ImVec2 RightTopCorner, float MaxHeight);
@@ -30,6 +38,8 @@ class ParticleEffectEditorWindow : public FEAssetViewWindow
 	bool BeginOverLifetimeEditorPopup(const char* ID, const char* Title, float PreviewY);
 	// Returns true if a value was changed.
 	bool RenderOverLifetimeValues(FEParticleEmitter* Emitter, float FieldsX, float FieldsWidth);
+	// Returns true if a value was changed.
+	bool RenderRenderingValues(FEParticleEmitter* Emitter, float FieldsX, float FieldsWidth);
 	void RemoveSelectedEmitter();
 
 	~ParticleEffectEditorWindow();
