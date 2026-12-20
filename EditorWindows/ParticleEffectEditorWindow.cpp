@@ -337,9 +337,89 @@ bool ParticleEffectEditorWindow::RenderEmitterValues(FEParticleEmitter* Emitter,
 		bChanged |= RenderVectorFields("Acceleration", Emitter->Acceleration, FieldsWidth, 0.05f);
 	}
 
+	if (RenderSectionTitle("Over lifetime", Width))
+		bChanged |= RenderOverLifetimeValues(Emitter, FieldsX, FieldsWidth);
+
 	ImGui::PopStyleVar(2);
 	ImGui::PopStyleColor();
 	ImGui::PopFont();
+	return bChanged;
+}
+
+bool ParticleEffectEditorWindow::BeginOverLifetimeEditorPopup(const char* ID, const char* Title, const float PreviewY)
+{
+	// Popup is next to its preview, but not lower than the settings.
+	const ImVec2 SettingsMin = ImGui::GetWindowPos();
+	const float LowestY = std::max(SettingsMin.y, SettingsMin.y + ImGui::GetWindowSize().y - HeightOfOverLifetimeEditorPopup);
+	ImGui::SetNextWindowPos(ImVec2(SettingsMin.x - 12.0f, std::clamp(PreviewY - 80.0f, SettingsMin.y, LowestY)), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+	if (!ImGui::BeginPopup(ID))
+		return false;
+
+	HeightOfOverLifetimeEditorPopup = ImGui::GetWindowSize().y;
+	ImGui::PushFont(nullptr, 20.0f);
+	ImGui::TextUnformatted(Title);
+	ImGui::PopFont();
+	return true;
+}
+
+bool ParticleEffectEditorWindow::RenderOverLifetimeValues(FEParticleEmitter* Emitter, const float FieldsX, const float FieldsWidth)
+{
+	const ImVec2 ColorPreviewSize = ImVec2(FieldsWidth, 28.0f);
+	const ImVec2 SizePreviewSize = ImVec2(FieldsWidth, 40.0f);
+	const float EditorWidth = 640.0f;
+	const char* EditorHint = "Double click adds a key, right click removes it.";
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	bool bChanged = false;
+
+	// Each value is shown as a small picture, a click on it opens the editor in a popup.
+	// Color and size over lifetime are multipliers of the start color and the start size, so the results are shown too.
+	RenderValueLabel("Color", FieldsX);
+	const ImVec2 ColorPreviewMin = ImGui::GetCursorScreenPos();
+	if (ImGui::InvisibleButton("##ColorOverLifetime", ColorPreviewSize))
+		ImGui::OpenPopup("##ColorOverLifetimeEditor");
+	const bool bColorPreviewIsActive = ImGui::IsItemHovered() || ImGui::IsPopupOpen("##ColorOverLifetimeEditor");
+	GradientEditorWidget::RenderPreview(Emitter->ColorOverLifetime, ColorPreviewMin, ColorPreviewSize, Emitter->StartColor);
+	DrawList->AddRect(ColorPreviewMin, ImVec2(ColorPreviewMin.x + ColorPreviewSize.x, ColorPreviewMin.y + ColorPreviewSize.y), bColorPreviewIsActive ? FEEditorStyle::Accent : FEEditorStyle::ButtonBorder, 3.0f);
+
+	RenderValueLabel("Size", FieldsX);
+	const ImVec2 SizePreviewMin = ImGui::GetCursorScreenPos();
+	if (ImGui::InvisibleButton("##SizeOverLifetime", SizePreviewSize))
+		ImGui::OpenPopup("##SizeOverLifetimeEditor");
+	const bool bSizePreviewIsActive = ImGui::IsItemHovered() || ImGui::IsPopupOpen("##SizeOverLifetimeEditor");
+	CurveEditorWidget::RenderPreview(Emitter->SizeOverLifetime, SizePreviewMin, SizePreviewSize);
+	DrawList->AddRect(SizePreviewMin, ImVec2(SizePreviewMin.x + SizePreviewSize.x, SizePreviewMin.y + SizePreviewSize.y), bSizePreviewIsActive ? FEEditorStyle::Accent : FEEditorStyle::ButtonBorder, 3.0f);
+
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f, 16.0f));
+	ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
+	ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 8.0f);
+	if (BeginOverLifetimeEditorPopup("##ColorOverLifetimeEditor", "Color over lifetime", ColorPreviewMin.y))
+	{
+		bChanged |= ColorOverLifetimeEditor.Render("##Gradient", Emitter->ColorOverLifetime, EditorWidth, "birth", "death", &Emitter->StartColor);
+		bChanged |= ColorOverLifetimeEditor.RenderSelectedKeyFields(Emitter->ColorOverLifetime);
+		ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextMuted), "Result is the gradient multiplied by the start color.");
+		ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextDisabled), "%s", EditorHint);
+		ImGui::EndPopup();
+	}
+
+	if (BeginOverLifetimeEditorPopup("##SizeOverLifetimeEditor", "Size over lifetime", SizePreviewMin.y))
+	{
+		bChanged |= SizeOverLifetimeEditor.Render("##Curve", Emitter->SizeOverLifetime, EditorWidth, 170.0f, "birth", "death", "%g = %.2f m", Emitter->StartSize);
+		bChanged |= SizeOverLifetimeEditor.RenderSelectedKeyFields(Emitter->SizeOverLifetime, "Multiplier");
+		if (SizeOverLifetimeEditor.GetSelectedKeyIndex() != -1)
+		{
+			const float Multiplier = Emitter->SizeOverLifetime.GetKey(SizeOverLifetimeEditor.GetSelectedKeyIndex()).Value;
+			ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextMuted), "Size at this key: %.2f x start size %.2f m = %.2f m", Multiplier, Emitter->StartSize, Multiplier * Emitter->StartSize);
+		}
+		else
+		{
+			ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextMuted), "Start size %.2f m is multiplied by the curve.", Emitter->StartSize);
+		}
+
+		ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextDisabled), "%s", EditorHint);
+		ImGui::EndPopup();
+	}
+
+	ImGui::PopStyleVar(3);
 	return bChanged;
 }
 

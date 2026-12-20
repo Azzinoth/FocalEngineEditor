@@ -210,6 +210,8 @@ file(GLOB SceneWindow_SRC
 )
 
 file(GLOB EditorWindows_SRC
+	"EditorWindows/CurveAndGradientEditorWidgets.cpp"
+	"EditorWindows/CurveAndGradientEditorWidgets.h"
 	"EditorWindows/DeletePopups.cpp"
 	"EditorWindows/DeletePopups.h"
 	"EditorWindows/GameModelEditorWindow.cpp"
