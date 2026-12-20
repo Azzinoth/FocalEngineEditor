@@ -20,7 +20,7 @@ DragAndDropTarget* DragAndDropManager::AddTarget(const FE_OBJECT_TYPE AcceptedTy
 	return Targets.back();
 }
 
-DragAndDropTarget* DragAndDropManager::AddTarget(std::vector<FE_OBJECT_TYPE>& AcceptedTypes, std::function<bool(FEObject*, void**)> Callback, void** UserData, std::vector<std::string>& ToolTipTexts)
+DragAndDropTarget* DragAndDropManager::AddTarget(const std::vector<FE_OBJECT_TYPE>& AcceptedTypes, std::function<bool(FEObject*, void**)> Callback, void** UserData, const std::vector<std::string>& ToolTipTexts)
 {
 	Targets.push_back(new DragAndDropTarget(AcceptedTypes, Callback, UserData, ToolTipTexts));
 	return Targets.back();
@@ -221,7 +221,7 @@ DragAndDropTarget::DragAndDropTarget(const FE_OBJECT_TYPE AcceptedType, std::fun
 	ToolTipTexts.push_back(ToolTipText);
 }
 
-DragAndDropTarget::DragAndDropTarget(std::vector<FE_OBJECT_TYPE>& AcceptedTypes, std::function<bool(FEObject*, void**)> Callback, void** UserData, std::vector<std::string>& ToolTipTexts)
+DragAndDropTarget::DragAndDropTarget(const std::vector<FE_OBJECT_TYPE>& AcceptedTypes, std::function<bool(FEObject*, void**)> Callback, void** UserData, const std::vector<std::string>& ToolTipTexts)
 {
 	this->AcceptedTypes = AcceptedTypes;
 	this->Callback = Callback;

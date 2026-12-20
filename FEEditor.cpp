@@ -14,7 +14,7 @@ FEEditor::FEEditor()
 FEEditor::~FEEditor() {}
 
 #include "VersionInfo/FE_EDITOR_Version.h"
-#include "VersionInfo/FEVersionInfo.h"
+#include "SubSystems/FocalEngine/SubSystems/FEBasicApplication/VersionInfo/FEVersionInfo.h"
 FE_DEFINE_VERSION_INFO(FE_EDITOR_)
 
 std::string FEEditor::GetEditorVersion()

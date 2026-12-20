@@ -9,7 +9,7 @@ add_definitions(-D_UNICODE)
 
 # set the project name
 project(FocalEngineEditor)
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(FOCAL_ENGINE_EDITOR_ENABLE_TESTS "Enable tests" OFF)
@@ -85,7 +85,7 @@ if(NOT TARGET VisualNodeSystem)
 endif()
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/SubSystems/FocalEngine/SubSystems/PluginSystem/FEPlugins.cmake)
-fe_optional_plugin(CurlPlugin REPOSITORY Azzinoth/CurlPlugin VERSION 1.0.1 SHA256 7728cfe607928d7ffcbab139c4bd4bed0a37be1b4f87fda81efdc634f34c9bc7 RESULT_VARIABLE CURL_PLUGIN_INSTALLED)
+fe_optional_plugin(CurlPlugin REPOSITORY Azzinoth/CurlPlugin VERSION 1.0.2 SHA256 d93200b9898e4dae82402e8e0d19e83e1c4949865f6958c872e727d1cdb0dae4 RESULT_VARIABLE CURL_PLUGIN_INSTALLED)
 
 if(NOT TARGET FocalEngine)
 	add_subdirectory(SubSystems/FocalEngine)
@@ -418,12 +418,4 @@ if(NOT USE_STATIC_RUNTIME)
     )
 endif()
 
-add_custom_command(TARGET FocalEngineEditor PRE_BUILD
-    COMMAND ${CMAKE_COMMAND}
-        -D PROJECT_VERSION_PREFIX=FE_EDITOR_
-        -D PROJECT_VERSION_MAJOR=0
-        -D PROJECT_VERSION_MINOR=2
-        -D PROJECT_VERSION_PATCH=0
-        -D PROJECT_VERSION_DIR=${CMAKE_CURRENT_SOURCE_DIR}/VersionInfo
-        -P ${CMAKE_CURRENT_SOURCE_DIR}/VersionInfo/UpdateProjectVersion.cmake
-)
+fe_add_version_info(FocalEngineEditor FE_EDITOR_ 0.2.0)

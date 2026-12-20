@@ -6,7 +6,7 @@ add_definitions(-D_UNICODE)
 set(PROJECT_NAME PLACE_HOLDER)
 
 project(${PROJECT_NAME})
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Set compiler flags based on USE_STATIC_RUNTIME
