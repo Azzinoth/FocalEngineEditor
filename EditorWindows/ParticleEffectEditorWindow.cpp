@@ -3,7 +3,12 @@
 
 static const ImU32 OverlayColor = IM_COL32(0x16, 0x18, 0x1C, 235);
 static const float OverlayMargin = 14.0f;
-static const float PlaybackStripHeight = 54.0f;
+static const float PlaybackControlsHeight = 54.0f;
+static const float TimelineRowHeight = 28.0f;
+static const float FoldedTimelineRowHeight = 18.0f;
+static const float TimelineAxisHeight = 28.0f;
+static const float HiddenTimelineLanesRowHeight = 30.0f;
+static const double SecondsShownInTimeline = 12.0;
 static const float SectionTitleHeight = 30.0f;
 static const float SmallFontSize = 16.0f;
 static const float TinyFontSize = 13.0f;
@@ -277,14 +282,43 @@ void ParticleEffectEditorWindow::Open(FEParticleEffect* ParticleEffect)
 	EDITOR.RegisterEditorSceneWindow(NewWindow);
 }
 
-void ParticleEffectEditorWindow::RenderPlaybackStrip(const ImRect View)
+float ParticleEffectEditorWindow::GetPlaybackStripHeight(const float ViewHeight) const
 {
+	if (bTimelineFolded)
+		return PlaybackControlsHeight;
+
 	FEParticleEffect* ParticleEffect = RESOURCE_MANAGER.GetParticleEffect(ParticleEffectID);
+	float LanesHeight = 0.0f;
+	bool bAnyLaneIsHidden = false;
+	for (size_t i = 0; i < ParticleEffect->GetEmitterCount(); i++)
+	{
+		const FEUUID& EmitterID = ParticleEffect->GetEmitter(i)->ID;
+		if (HiddenTimelineLanes.contains(EmitterID))
+		{
+			bAnyLaneIsHidden = true;
+		}
+		else
+		{
+			LanesHeight += FoldedTimelineLanes.contains(EmitterID) ? FoldedTimelineRowHeight : TimelineRowHeight;
+		}
+	}
+
+	// Lanes take a third of the view at most, more lanes are scrolled.
+	LanesHeight = std::min(LanesHeight, floorf(ViewHeight / 3.0f));
+	return PlaybackControlsHeight + LanesHeight + TimelineAxisHeight + (bAnyLaneIsHidden ? HiddenTimelineLanesRowHeight : 0.0f);
+}
+
+void ParticleEffectEditorWindow::RenderPlaybackStrip(const ImRect View, const float StripHeight)
+{
 	FEParticleComponent& ParticleComponent = PreviewEntity->GetComponent<FEParticleComponent>();
 
 	const ImVec2 Max = ImVec2(View.Max.x - OverlayMargin, View.Max.y - OverlayMargin);
-	const ImVec2 Min = ImVec2(View.Min.x + OverlayMargin, Max.y - PlaybackStripHeight);
-	ImGui::GetWindowDrawList()->AddRectFilled(Min, Max, OverlayColor, 8.0f);
+	const ImVec2 Min = ImVec2(View.Min.x + OverlayMargin, Max.y - StripHeight);
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	DrawList->AddRectFilled(Min, Max, OverlayColor, 8.0f);
+
+	if (!bTimelineFolded)
+		RenderTimeline(ImVec2(Min.x, Min.y + PlaybackControlsHeight), Max);
 
 	const float ButtonY = Min.y + 10.0f;
 	if (RenderButtonAt("##Restart", "Restart", ImVec2(Min.x + 10.0f, ButtonY), ImVec2(84.0f, 34.0f), SmallFontSize))
@@ -293,12 +327,16 @@ void ParticleEffectEditorWindow::RenderPlaybackStrip(const ImRect View)
 	if (RenderButtonAt("##Pause", bPaused ? "Play" : "Pause", ImVec2(Min.x + 102.0f, ButtonY), ImVec2(72.0f, 34.0f), SmallFontSize, bPaused))
 		bPaused = !bPaused;
 
+	if (RenderButtonAt("##StopEmitting", "Stop emitting", ImVec2(Min.x + 182.0f, ButtonY), ImVec2(136.0f, 34.0f), SmallFontSize))
+		ParticleComponent.StopEmitting();
+	ShowToolTipWithPadding("No new particles, the ones that are alive finish their life. Restart plays the effect again.");
+
 	const float Speeds[4] = { 0.25f, 0.5f, 1.0f, 2.0f };
 	const char* SpeedNames[4] = { "0.25x", "0.5x", "1x", "2x" };
 	const ImDrawFlags SpeedCorners[4] = { ImDrawFlags_RoundCornersLeft, ImDrawFlags_RoundCornersNone, ImDrawFlags_RoundCornersNone, ImDrawFlags_RoundCornersRight };
 	ImGui::PushFont(nullptr, SmallFontSize);
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 9.0f));
-	ImGui::SetCursorScreenPos(ImVec2(Min.x + 188.0f, ButtonY));
+	ImGui::SetCursorScreenPos(ImVec2(Min.x + 332.0f, ButtonY));
 	for (int i = 0; i < 4; i++)
 	{
 		if (i > 0)
@@ -311,24 +349,292 @@ void ParticleEffectEditorWindow::RenderPlaybackStrip(const ImRect View)
 	ImGui::PopStyleVar();
 	ImGui::PopFont();
 
-	size_t AliveParticleCount = 0;
-	for (size_t i = 0; i < ParticleEffect->GetEmitterCount(); i++)
-		AliveParticleCount += ParticleComponent.GetAliveParticleCount(ParticleEffect->GetEmitter(i)->ID);
+	const ImVec2 FoldButtonMin = ImVec2(Max.x - 44.0f, ButtonY);
+	ImGui::SetCursorScreenPos(FoldButtonMin);
+	const bool bFoldButtonPressed = ImGui::InvisibleButton("##FoldTimeline", ImVec2(34.0f, 34.0f));
+	DrawList->AddRectFilled(FoldButtonMin, ImVec2(FoldButtonMin.x + 34.0f, FoldButtonMin.y + 34.0f), ImGui::IsItemHovered() ? FEEditorStyle::ButtonHovered : FEEditorStyle::Button, 4.0f);
+	DrawList->AddRect(FoldButtonMin, ImVec2(FoldButtonMin.x + 34.0f, FoldButtonMin.y + 34.0f), FEEditorStyle::ButtonBorder, 4.0f);
+	ImGui::RenderArrow(DrawList, ImVec2(FoldButtonMin.x + 7.0f, FoldButtonMin.y + 7.0f), FEEditorStyle::Text, bTimelineFolded ? ImGuiDir_Up : ImGuiDir_Down);
+	ShowToolTipWithPadding(bTimelineFolded ? "Show timeline" : "Hide timeline");
+	if (bFoldButtonPressed)
+		bTimelineFolded = !bTimelineFolded;
 
 	char TimeText[32] = {};
 	sprintf_s(TimeText, "%.1f s", ParticleComponent.GetPlaybackTime());
-	const std::string CountText = GetNumberWithSeparators(AliveParticleCount);
-	const float TimeX = Max.x - 14.0f - GetTextWidth("Time 0000.0 s", SmallFontSize);
+	const std::string CountText = GetNumberWithSeparators(ParticleComponent.GetAliveParticleCount());
+	const float TimeX = FoldButtonMin.x - 14.0f - GetTextWidth("Time 0000.0 s", SmallFontSize);
 	const float CountX = TimeX - 26.0f - GetTextWidth("Particles " + CountText, SmallFontSize);
 	// Numbers are not shown in a window that is too narrow for them.
 	if (CountX < ControlsMaxX + 16.0f)
 		return;
 
-	const float TextY = Min.y + (PlaybackStripHeight - SmallFontSize) / 2.0f;
+	const float TextY = Min.y + (PlaybackControlsHeight - SmallFontSize) / 2.0f;
 	RenderTextAt(ImVec2(CountX, TextY), FEEditorStyle::TextMuted, "Particles", SmallFontSize);
 	RenderTextAt(ImVec2(CountX + GetTextWidth("Particles ", SmallFontSize), TextY), FEEditorStyle::Text, CountText, SmallFontSize);
 	RenderTextAt(ImVec2(TimeX, TextY), FEEditorStyle::TextMuted, "Time", SmallFontSize);
 	RenderTextAt(ImVec2(TimeX + GetTextWidth("Time ", SmallFontSize), TextY), FEEditorStyle::Text, TimeText, SmallFontSize);
+}
+
+void ParticleEffectEditorWindow::RenderTimeline(const ImVec2 Min, const ImVec2 Max)
+{
+	FEParticleEffect* ParticleEffect = RESOURCE_MANAGER.GetParticleEffect(ParticleEffectID);
+	const double PlaybackTime = PreviewEntity->GetComponent<FEParticleComponent>().GetPlaybackTime();
+	const size_t EmitterCount = ParticleEffect->GetEmitterCount();
+	const float LaneNameWidth = 148.0f;
+	const float LanesX = Min.x + 10.0f + LaneNameWidth;
+	float LanesWidth = Max.x - 14.0f - LanesX;
+
+	size_t HiddenLaneCount = 0;
+	for (size_t i = 0; i < EmitterCount; i++)
+		HiddenLaneCount += HiddenTimelineLanes.contains(ParticleEffect->GetEmitter(i)->ID) ? 1 : 0;
+
+	if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
+		DraggedBurstIndex = -1;
+
+	const float AxisY = Max.y - TimelineAxisHeight - (HiddenLaneCount > 0 ? HiddenTimelineLanesRowHeight : 0.0f);
+	// Time does not move under the mouse, so a burst can be caught.
+	if (DraggedBurstIndex == -1 && !ImGui::IsMouseHoveringRect(Min, ImVec2(Max.x, AxisY)))
+		FirstSecondOfTimeline = std::max(0.0, PlaybackTime - 4.0);
+
+	// Lanes are changed after all of them are rendered, so the strip keeps the height it has in this frame.
+	const FEUUID* LaneToHideOrShow = nullptr;
+	const FEUUID* LaneToFoldOrUnfold = nullptr;
+	bool bChanged = false;
+
+	if (AxisY > Min.y)
+	{
+		ImGui::SetCursorScreenPos(Min);
+		ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32_BLACK_TRANS);
+		ImGui::BeginChild("##TimelineLanes", ImVec2(Max.x - Min.x, AxisY - Min.y));
+		ImDrawList* DrawList = ImGui::GetWindowDrawList();
+		LanesWidth = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x - 14.0f - LanesX;
+
+		float RowY = ImGui::GetCursorScreenPos().y;
+		for (size_t i = 0; i < EmitterCount; i++)
+		{
+			FEParticleEmitter* Emitter = ParticleEffect->GetEmitter(i);
+			if (HiddenTimelineLanes.contains(Emitter->ID))
+				continue;
+
+			const bool bFolded = FoldedTimelineLanes.contains(Emitter->ID);
+			const float RowHeight = bFolded ? FoldedTimelineRowHeight : TimelineRowHeight;
+			const float LaneHeight = bFolded ? 8.0f : RowHeight - 4.0f;
+			const float FontSize = bFolded ? TinyFontSize : SmallFontSize;
+			const float EyeHalfSize = bFolded ? 7.0f : 9.0f;
+			const float RowCenterY = RowY + (RowHeight - 4.0f) / 2.0f;
+			const ImVec2 MarkSize = ImVec2(20.0f, RowHeight - 4.0f);
+
+			ImGui::PushID(static_cast<int>(i));
+			ImGui::SetCursorScreenPos(ImVec2(Min.x + 11.0f, RowY));
+			if (ImGui::InvisibleButton("##Hide", MarkSize))
+				LaneToHideOrShow = &Emitter->ID;
+			DrawList->AddImage(SCENE_GRAPH_WINDOW.GetVisibilityIcon(true)->GetTextureID(), ImVec2(Min.x + 12.0f, RowCenterY - EyeHalfSize), ImVec2(Min.x + 12.0f + EyeHalfSize * 2.0f, RowCenterY + EyeHalfSize), ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), ImGui::IsItemHovered() ? IM_COL32_WHITE : IM_COL32(255, 255, 255, 170));
+			ShowToolTipWithPadding("Hide this lane");
+
+			ImGui::SetCursorScreenPos(ImVec2(Min.x + 32.0f, RowY));
+			if (ImGui::InvisibleButton("##Fold", MarkSize))
+				LaneToFoldOrUnfold = &Emitter->ID;
+			ImGui::RenderArrow(DrawList, ImVec2(Min.x + 34.0f, RowCenterY - 7.0f), ImGui::IsItemHovered() ? FEEditorStyle::Text : FEEditorStyle::TextMuted, bFolded ? ImGuiDir_Right : ImGuiDir_Down, 0.7f);
+
+			const float NameX = Min.x + 54.0f;
+			ImGui::SetCursorScreenPos(ImVec2(NameX, RowY));
+			if (ImGui::InvisibleButton("##Name", ImVec2(LanesX - 6.0f - NameX, RowHeight - 4.0f)))
+				SelectedEmitterID = Emitter->ID;
+			RenderTextAt(ImVec2(NameX, RowCenterY - FontSize / 2.0f), Emitter->ID == SelectedEmitterID ? FEEditorStyle::Text : FEEditorStyle::TextMuted, Emitter->Name, FontSize, LanesX - 8.0f - NameX);
+
+			bChanged |= RenderTimelineLane(Emitter, ImVec2(LanesX, RowCenterY - LaneHeight / 2.0f), ImVec2(LanesWidth, LaneHeight), bFolded);
+			ImGui::PopID();
+			RowY += RowHeight;
+		}
+
+		const float CurrentTimeX = floorf(LanesX + static_cast<float>((PlaybackTime - FirstSecondOfTimeline) / SecondsShownInTimeline) * LanesWidth) + 0.5f;
+		if (CurrentTimeX >= LanesX && CurrentTimeX <= LanesX + LanesWidth)
+			DrawList->AddLine(ImVec2(CurrentTimeX, Min.y), ImVec2(CurrentTimeX, AxisY), FEEditorStyle::Text);
+
+		ImGui::EndChild();
+		ImGui::PopStyleColor();
+	}
+
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	for (int Second = static_cast<int>(std::ceil(FirstSecondOfTimeline)); Second <= static_cast<int>(FirstSecondOfTimeline + SecondsShownInTimeline); Second++)
+	{
+		const float TickX = floorf(LanesX + static_cast<float>((Second - FirstSecondOfTimeline) / SecondsShownInTimeline) * LanesWidth) + 0.5f;
+		DrawList->AddLine(ImVec2(TickX, AxisY), ImVec2(TickX, AxisY + 4.0f), FEEditorStyle::TextDisabled);
+		if (TickX < LanesX + LanesWidth - 24.0f)
+			RenderTextAt(ImVec2(TickX + 3.0f, AxisY + 2.0f), FEEditorStyle::TextDisabled, std::to_string(Second) + " s", TinyFontSize);
+	}
+
+	if (HiddenLaneCount > 0)
+	{
+		const float ChipY = AxisY + TimelineAxisHeight - 4.0f;
+		float ChipX = Min.x + 14.0f;
+		RenderTextAt(ImVec2(ChipX, ChipY + 4.0f), FEEditorStyle::TextDisabled, "Hidden", TinyFontSize);
+		ChipX += GetTextWidth("Hidden", TinyFontSize) + 10.0f;
+		for (size_t i = 0; i < EmitterCount; i++)
+		{
+			const FEParticleEmitter* Emitter = ParticleEffect->GetEmitter(i);
+			if (!HiddenTimelineLanes.contains(Emitter->ID))
+				continue;
+
+			const float NameWidth = std::min(GetTextWidth(Emitter->Name, TinyFontSize), 120.0f);
+			const ImVec2 ChipMax = ImVec2(ChipX + 34.0f + NameWidth, ChipY + 22.0f);
+			// Chips that have no room are not shown, room appears when lanes of other chips are shown.
+			if (ChipMax.x > Max.x - 14.0f)
+				break;
+
+			ImGui::PushID(static_cast<int>(i));
+			ImGui::SetCursorScreenPos(ImVec2(ChipX, ChipY));
+			if (ImGui::InvisibleButton("##Show", ImVec2(ChipMax.x - ChipX, 22.0f)))
+				LaneToHideOrShow = &Emitter->ID;
+			ImGui::PopID();
+
+			DrawList->AddRectFilled(ImVec2(ChipX, ChipY), ChipMax, ImGui::IsItemHovered() ? FEEditorStyle::ButtonHovered : FEEditorStyle::Button, 11.0f);
+			DrawList->AddRect(ImVec2(ChipX, ChipY), ChipMax, FEEditorStyle::ButtonBorder, 11.0f);
+			DrawList->AddImage(SCENE_GRAPH_WINDOW.GetVisibilityIcon(false)->GetTextureID(), ImVec2(ChipX + 5.0f, ChipY + 3.0f), ImVec2(ChipX + 21.0f, ChipY + 19.0f));
+			RenderTextAt(ImVec2(ChipX + 24.0f, ChipY + 4.0f), FEEditorStyle::TextMuted, Emitter->Name, TinyFontSize, NameWidth + 1.0f);
+			ShowToolTipWithPadding("Show this lane");
+			ChipX = ChipMax.x + 6.0f;
+		}
+	}
+
+	const auto AddOrRemoveLane = [](std::unordered_set<FEUUID>& Lanes, const FEUUID& EmitterID) {
+		if (Lanes.erase(EmitterID) == 0)
+			Lanes.insert(EmitterID);
+	};
+
+	if (LaneToHideOrShow != nullptr)
+		AddOrRemoveLane(HiddenTimelineLanes, *LaneToHideOrShow);
+
+	if (LaneToFoldOrUnfold != nullptr)
+		AddOrRemoveLane(FoldedTimelineLanes, *LaneToFoldOrUnfold);
+
+	if (bChanged)
+		PROJECT_MANAGER.GetCurrent()->SetModified(true);
+}
+
+bool ParticleEffectEditorWindow::RenderTimelineLane(FEParticleEmitter* Emitter, const ImVec2 Min, const ImVec2 Size, const bool bFolded)
+{
+	const ImU32 CycleColors[2] = { IM_COL32(0x22, 0x50, 0x6B, 255), IM_COL32(0x1B, 0x41, 0x59, 255) };
+	const ImU32 StartDelayColor = IM_COL32(0x3A, 0x40, 0x4B, 255);
+	const float DistanceToGrabBurst = 6.0f;
+	const ImVec2 Max = ImVec2(Min.x + Size.x, Min.y + Size.y);
+	const float Rounding = bFolded ? 2.0f : 3.0f;
+	std::vector<FEParticleBurst>& Bursts = Emitter->Bursts;
+	const float LastTimeOfCycle = std::nextafter(Emitter->Duration, 0.0f);
+	// Cycles of a very short duration would be thinner than a pixel.
+	const bool bCyclesAreWideEnoughToShow = Emitter->Duration / SecondsShownInTimeline * Size.x >= 2.0;
+	const auto TimeToX = [&](const double Time) { return floorf(Min.x + static_cast<float>((Time - FirstSecondOfTimeline) / SecondsShownInTimeline) * Size.x); };
+
+	ImGui::SetCursorScreenPos(Min);
+	ImGui::InvisibleButton("##Lane", Size);
+	const bool bHovered = ImGui::IsItemHovered();
+	const ImVec2 Mouse = ImGui::GetIO().MousePos;
+	const double TimeUnderMouse = FirstSecondOfTimeline + (Mouse.x - Min.x) / Size.x * SecondsShownInTimeline;
+	if (bHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+		SelectedEmitterID = Emitter->ID;
+
+	const bool bSelected = Emitter->ID == SelectedEmitterID;
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	DrawList->AddRectFilled(Min, Max, FEEditorStyle::Background, Rounding);
+	DrawList->PushClipRect(Min, Max, true);
+	if (Emitter->StartDelay > 0.0f)
+		DrawList->AddRectFilled(ImVec2(TimeToX(0.0), Min.y), ImVec2(TimeToX(Emitter->StartDelay), Max.y), StartDelayColor);
+
+	size_t LargestCount = 1;
+	for (const FEParticleBurst& Burst : Bursts)
+		LargestCount = std::max(LargestCount, Burst.Count);
+
+	int BurstUnderMouse = -1;
+	double CycleStartUnderMouse = 0.0;
+	float DistanceToBurstUnderMouse = DistanceToGrabBurst;
+	const double SecondsOfEmitterAtStart = FirstSecondOfTimeline - Emitter->StartDelay;
+	const int FirstCycle = Emitter->bLooping ? std::max(0, static_cast<int>(std::floor(SecondsOfEmitterAtStart / Emitter->Duration))) : 0;
+	const int LastCycle = Emitter->bLooping ? static_cast<int>(std::floor((SecondsOfEmitterAtStart + SecondsShownInTimeline) / Emitter->Duration)) : 0;
+	for (int Cycle = FirstCycle; bCyclesAreWideEnoughToShow && Cycle <= LastCycle; Cycle++)
+	{
+		const double CycleStart = Emitter->StartDelay + Cycle * static_cast<double>(Emitter->Duration);
+		DrawList->AddRectFilled(ImVec2(TimeToX(CycleStart), Min.y), ImVec2(TimeToX(CycleStart + Emitter->Duration) - 1.0f, Max.y), CycleColors[Cycle % 2]);
+		for (int i = 0; i < static_cast<int>(Bursts.size()); i++)
+		{
+			// A burst that is not inside the duration never happens, it is shown before the end of the cycle, so it can be selected.
+			const bool bInsideDuration = Bursts[i].Time >= 0.0f && Bursts[i].Time < Emitter->Duration;
+			const float BarX = bInsideDuration ? TimeToX(CycleStart + Bursts[i].Time) : TimeToX(CycleStart + Emitter->Duration) - 4.0f;
+			// A folded lane has no room for heights, a burst is a mark over its whole height.
+			const float BarHeight = bFolded ? Size.y : std::max(5.0f, (Size.y - 4.0f) * static_cast<float>(Bursts[i].Count) / static_cast<float>(LargestCount));
+			const float BarBottom = bFolded ? Max.y : Max.y - 2.0f;
+			ImU32 BarColor = FEEditorStyle::TypeParticleEffect;
+			if (!bInsideDuration)
+			{
+				BarColor = FEEditorStyle::Warning;
+			}
+			else if (bSelected && i == SelectedBurstIndex)
+			{
+				BarColor = FEEditorStyle::Accent;
+			}
+
+			DrawList->AddRectFilled(ImVec2(BarX - 2.0f, BarBottom - BarHeight), ImVec2(BarX + 3.0f, BarBottom), BarColor, bFolded ? 0.0f : 2.0f);
+			if (bFolded)
+				continue;
+
+			if (bSelected && i == SelectedBurstIndex)
+				DrawList->AddRect(ImVec2(BarX - 4.0f, BarBottom - BarHeight - 2.0f), ImVec2(BarX + 5.0f, BarBottom + 2.0f), FEEditorStyle::Text, 3.0f);
+
+			if (bHovered && fabsf(Mouse.x - BarX) <= DistanceToBurstUnderMouse)
+			{
+				BurstUnderMouse = i;
+				CycleStartUnderMouse = CycleStart;
+				DistanceToBurstUnderMouse = fabsf(Mouse.x - BarX);
+			}
+		}
+	}
+
+	DrawList->PopClipRect();
+	DrawList->AddRect(Min, Max, bSelected ? FEEditorStyle::Accent : FEEditorStyle::ButtonBorder, Rounding);
+	if (bFolded)
+		return false;
+
+	// ***** Mouse: a click selects a burst, a drag moves it in its cycle, a double click adds a burst and a right click removes one. *****
+	bool bChanged = false;
+	if (BurstUnderMouse != -1 && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+	{
+		SelectedBurstIndex = BurstUnderMouse;
+		DraggedBurstIndex = BurstUnderMouse;
+		CycleStartOfDraggedBurst = CycleStartUnderMouse;
+	}
+
+	if (bSelected && DraggedBurstIndex != -1 && DraggedBurstIndex < static_cast<int>(Bursts.size()) && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 1.0f))
+	{
+		Bursts[DraggedBurstIndex].Time = std::clamp(static_cast<float>(TimeUnderMouse - CycleStartOfDraggedBurst), 0.0f, LastTimeOfCycle);
+		bChanged = true;
+	}
+
+	// The start delay and the time after the end of an emitter that is not looping have no cycle to add a burst to.
+	const double SecondsOfEmitterUnderMouse = TimeUnderMouse - Emitter->StartDelay;
+	const bool bCycleIsUnderMouse = bCyclesAreWideEnoughToShow && SecondsOfEmitterUnderMouse >= 0.0 && (Emitter->bLooping || SecondsOfEmitterUnderMouse < Emitter->Duration);
+	if (bHovered && BurstUnderMouse == -1 && bCycleIsUnderMouse && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+	{
+		FEParticleBurst NewBurst;
+		NewBurst.Time = std::min(static_cast<float>(std::fmod(SecondsOfEmitterUnderMouse, static_cast<double>(Emitter->Duration))), LastTimeOfCycle);
+		Bursts.push_back(NewBurst);
+		SelectedBurstIndex = static_cast<int>(Bursts.size()) - 1;
+		bChanged = true;
+	}
+
+	if (BurstUnderMouse != -1 && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+	{
+		Bursts.erase(Bursts.begin() + BurstUnderMouse);
+		DraggedBurstIndex = -1;
+		bChanged = true;
+	}
+	else if (BurstUnderMouse != -1 && DraggedBurstIndex == -1)
+	{
+		const FEParticleBurst& Burst = Bursts[BurstUnderMouse];
+		char BurstText[128];
+		sprintf_s(BurstText, Burst.Time < Emitter->Duration ? "%zu particles at %.2f s" : "%zu particles at %.2f s, it never happens, its time is not inside the duration", Burst.Count, Burst.Time);
+		ShowToolTipWithPadding(BurstText);
+	}
+
+	return bChanged;
 }
 
 void ParticleEffectEditorWindow::RenderEmitters(const ImVec2 Min, const float MaxHeight)
@@ -427,6 +733,20 @@ bool ParticleEffectEditorWindow::RenderEmitterValues(FEParticleEmitter* Emitter,
 			Emitter->MaxParticleCount = static_cast<size_t>(MaxParticleCount);
 			bChanged = true;
 		}
+
+		RenderValueLabel("Start delay", FieldsX);
+		ImGui::SetNextItemWidth(FieldsWidth);
+		bChanged |= ImGui::DragFloat("##StartDelay", &Emitter->StartDelay, 0.01f, 0.0f, 1000.0f, "%.2f s", ImGuiSliderFlags_AlwaysClamp);
+
+		RenderValueLabel("Duration", FieldsX);
+		const float LoopingWidth = ImGui::GetFrameHeight() + 8.0f + GetTextWidth("Looping", SmallFontSize);
+		ImGui::SetNextItemWidth(FieldsWidth - LoopingWidth - 10.0f);
+		bChanged |= ImGui::DragFloat("##Duration", &Emitter->Duration, 0.01f, 0.05f, 1000.0f, "%.2f s", ImGuiSliderFlags_AlwaysClamp);
+		ShowToolTipWithPadding("Length of one cycle. A looping emitter repeats its bursts in each cycle, an emitter that is not looping stops to emit at the end of it.");
+		ImGui::SameLine(0.0f, 10.0f);
+		bChanged |= ImGui::Checkbox("Looping", &Emitter->bLooping);
+
+		bChanged |= RenderSelectedBurst(Emitter, FieldsX, FieldsWidth);
 	}
 
 	if (RenderSectionTitle("Shape", Width))
@@ -503,6 +823,55 @@ bool ParticleEffectEditorWindow::RenderEmitterValues(FEParticleEmitter* Emitter,
 
 	ImGui::PopStyleVar(2);
 	ImGui::PopStyleColor();
+	ImGui::PopFont();
+	return bChanged;
+}
+
+bool ParticleEffectEditorWindow::RenderSelectedBurst(FEParticleEmitter* Emitter, const float FieldsX, const float FieldsWidth)
+{
+	std::vector<FEParticleBurst>& Bursts = Emitter->Bursts;
+	bool bChanged = false;
+
+	if (!Bursts.empty())
+	{
+		SelectedBurstIndex = std::clamp(SelectedBurstIndex, 0, static_cast<int>(Bursts.size()) - 1);
+		FEParticleBurst& Burst = Bursts[SelectedBurstIndex];
+		const float FieldHeight = ImGui::GetFrameHeight();
+		const float FieldWidth = floorf((FieldsWidth - FieldHeight - 12.0f) / 2.0f);
+		RenderValueLabel("Selected burst", FieldsX);
+
+		const bool bInsideDuration = Burst.Time >= 0.0f && Burst.Time < Emitter->Duration;
+		ImGui::PushStyleColor(ImGuiCol_Text, bInsideDuration ? FEEditorStyle::Text : FEEditorStyle::Warning);
+		ImGui::SetNextItemWidth(FieldWidth);
+		bChanged |= ImGui::DragFloat("##BurstTime", &Burst.Time, 0.01f, 0.0f, 1000.0f, "at %.2f s", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::PopStyleColor();
+		if (!bInsideDuration)
+			ShowToolTipWithPadding("This burst never happens, its time is not inside the duration of the emitter");
+
+		ImGui::SameLine(0.0f, 6.0f);
+		int Count = static_cast<int>(Burst.Count);
+		ImGui::SetNextItemWidth(FieldWidth);
+		if (ImGui::DragInt("##BurstCount", &Count, 1.0f, 0, 1000000, "%d", ImGuiSliderFlags_AlwaysClamp))
+		{
+			Burst.Count = static_cast<size_t>(Count);
+			bChanged = true;
+		}
+		ShowToolTipWithPadding("Number of particles of the burst");
+
+		ImGui::SameLine(0.0f, 6.0f);
+		const bool bRemove = RenderTrashButtonAt("##RemoveBurst", ImGui::GetCursorScreenPos(), FieldHeight);
+		ShowToolTipWithPadding("Remove burst");
+		if (bRemove)
+		{
+			Bursts.erase(Bursts.begin() + SelectedBurstIndex);
+			DraggedBurstIndex = -1;
+			bChanged = true;
+		}
+	}
+
+	ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 8.0f);
+	ImGui::PushFont(nullptr, TinyFontSize);
+	ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextDisabled), Bursts.empty() ? "No bursts. Double click on the lane adds one." : "Double click on the lane adds, right click removes.");
 	ImGui::PopFont();
 	return bChanged;
 }
@@ -746,7 +1115,8 @@ void ParticleEffectEditorWindow::Render()
 		SelectedEmitterID = ParticleEffect->GetEmitter(0)->ID;
 
 	const ImRect View = GetWindow()->ContentRegionRect;
-	RenderPlaybackStrip(View);
+	const float PlaybackStripHeight = GetPlaybackStripHeight(View.GetHeight());
+	RenderPlaybackStrip(View, PlaybackStripHeight);
 	RenderAxisIndicatorAndGridButton(ImVec2(View.Min.x, View.Max.y - OverlayMargin - PlaybackStripHeight));
 
 	// Emitters and settings are cards over the top corners of the view, they end above the playback strip.
