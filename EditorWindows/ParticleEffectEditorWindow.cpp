@@ -623,6 +623,14 @@ bool ParticleEffectEditorWindow::RenderRenderingValues(FEParticleEmitter* Emitte
 	RenderValueLabel("Blend mode", FieldsX);
 	ImGui::SetNextItemWidth(FieldsWidth);
 	bChanged |= RenderBlendModeList(Emitter->BlendMode);
+
+	RenderValueLabel("Fade distance", FieldsX);
+	ImGui::SetNextItemWidth(FieldsWidth);
+	bChanged |= ImGui::DragFloat("##FadeDistanceToSceneGeometry", &Emitter->FadeDistanceToSceneGeometry, 0.01f, 0.0f, 1000.0f, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
+	ShowToolTipWithPadding("Particles fade out over this distance in front of scene geometry, so there is no hard line where they go into a surface. This view has no geometry, the fade is seen in a scene.");
+	if (Emitter->FadeDistanceToSceneGeometry == 0.0f)
+		RenderTextAt(ImVec2(ImGui::GetItemRectMax().x - GetTextWidth("off", TinyFontSize) - 8.0f, ImGui::GetItemRectMin().y + (ImGui::GetItemRectSize().y - TinyFontSize) / 2.0f), FEEditorStyle::TextDisabled, "off", TinyFontSize);
+
 	return bChanged;
 }
 
