@@ -26,7 +26,7 @@ class FEEditorInspectorWindow
 	void DisplayVolumeProperties(FEEntity* VolumeEntity);
 	void DisplayParticleProperties(FEEntity* ParticleEntity);
 	void DisplayInstancedProperties(FEEntity* InstancedEntity);
-	void RenderResourceCard(std::string ID, FETexture* PreviewTexture, std::string Name, const std::vector<std::string>& InformationLines, DragAndDropTarget* DropTarget, bool bHasResource, bool& bChangeRequested, bool& bShowInFolderRequested, std::string ActionName = "");
+	void RenderResourceCard(std::string ID, FETexture* PreviewTexture, std::string Name, const std::vector<std::string>& InformationLines, DragAndDropTarget* DropTarget, bool bHasResource, bool& bChangeRequested, bool& bShowInFolderRequested, std::string ActionName = "", ImU32 IconColor = 0, const std::function<void(ImVec2 Min, ImVec2 Max)>& RenderFooter = nullptr);
 
     // Terrain settings
     static FEEntity* TerrainToWorkWith;

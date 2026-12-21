@@ -678,18 +678,19 @@ bool RenderButtonAt(const char* ID, const std::string& Name, const ImVec2 Min, c
 	const bool bHovered = ImGui::IsItemHovered();
 	const ImVec2 Max = ImVec2(Min.x + Size.x, Min.y + Size.y);
 
+	// GetColorU32 applies alpha of the style, so the button fades when it is disabled.
 	ImDrawList* DrawList = ImGui::GetWindowDrawList();
 	if (bPrimary)
 	{
-		DrawList->AddRectFilled(Min, Max, bHovered ? FEEditorStyle::PrimaryButtonHovered : FEEditorStyle::PrimaryButton, 4.0f);
+		DrawList->AddRectFilled(Min, Max, ImGui::GetColorU32(bHovered ? FEEditorStyle::PrimaryButtonHovered : FEEditorStyle::PrimaryButton), 4.0f);
 	}
 	else
 	{
-		DrawList->AddRectFilled(Min, Max, bHovered ? FEEditorStyle::ButtonHovered : FEEditorStyle::Button, 4.0f);
-		DrawList->AddRect(Min, Max, FEEditorStyle::ButtonBorder, 4.0f);
+		DrawList->AddRectFilled(Min, Max, ImGui::GetColorU32(bHovered ? FEEditorStyle::ButtonHovered : FEEditorStyle::Button), 4.0f);
+		DrawList->AddRect(Min, Max, ImGui::GetColorU32(FEEditorStyle::ButtonBorder), 4.0f);
 	}
 
-	RenderTextAt(ImVec2(Min.x + (Size.x - GetTextWidth(Name, FontSize)) / 2.0f, Min.y + (Size.y - FontSize) / 2.0f), FEEditorStyle::Text, Name, FontSize);
+	RenderTextAt(ImVec2(Min.x + (Size.x - GetTextWidth(Name, FontSize)) / 2.0f, Min.y + (Size.y - FontSize) / 2.0f), ImGui::GetColorU32(FEEditorStyle::Text), Name, FontSize);
 	return bPressed;
 }
 

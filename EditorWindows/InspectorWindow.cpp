@@ -138,6 +138,7 @@ bool FEEditorInspectorWindow::EntityChangeParticleEffectTargetCallback(FEObject*
 		return false;
 
 	Entity->GetComponent<FEParticleComponent>().SetParticleEffect(ParticleEffect);
+	PROJECT_MANAGER.GetCurrent()->SetModified(true);
 	return true;
 }
 
@@ -959,6 +960,7 @@ void FEEditorInspectorWindow::ChangeParticleEffectOfEntityCallback(const std::ve
 			return;
 
 		EntityToModify->GetComponent<FEParticleComponent>().SetParticleEffect(SelectedParticleEffect);
+		PROJECT_MANAGER.GetCurrent()->SetModified(true);
 	}
 }
 
@@ -1422,7 +1424,8 @@ void FEEditorInspectorWindow::DisplayVolumeProperties(FEEntity* VolumeEntity)
 }
 
 // Card of a resource that is assigned to a component: preview, name, lines of information and actions.
-void FEEditorInspectorWindow::RenderResourceCard(const std::string ID, FETexture* PreviewTexture, const std::string Name, const std::vector<std::string>& InformationLines, DragAndDropTarget* DropTarget, const bool bHasResource, bool& bChangeRequested, bool& bShowInFolderRequested, const std::string ActionName)
+// With IconColor the preview is an icon, RenderFooter adds a bottom part to the card.
+void FEEditorInspectorWindow::RenderResourceCard(const std::string ID, FETexture* PreviewTexture, const std::string Name, const std::vector<std::string>& InformationLines, DragAndDropTarget* DropTarget, const bool bHasResource, bool& bChangeRequested, bool& bShowInFolderRequested, const std::string ActionName, const ImU32 IconColor, const std::function<void(ImVec2 Min, ImVec2 Max)>& RenderFooter)
 {
 	ImGui::PushID(ID.c_str());
 
@@ -1430,14 +1433,28 @@ void FEEditorInspectorWindow::RenderResourceCard(const std::string ID, FETexture
 	const float PreviewSize = 96.0f;
 	const ImVec2 CardMin = ImGui::GetCursorScreenPos();
 	const ImVec2 CardMax = ImVec2(CardMin.x + ImGui::GetContentRegionAvail().x, CardMin.y + PreviewSize + Padding * 2.0f);
+	const ImVec2 FooterMax = ImVec2(CardMax.x, CardMax.y + (RenderFooter ? 44.0f : 0.0f));
 	ImDrawList* DrawList = ImGui::GetWindowDrawList();
-	DrawList->AddRectFilled(CardMin, CardMax, FEEditorStyle::Card, 4.0f);
-	DrawList->AddRect(CardMin, CardMax, FEEditorStyle::CardBorder, 4.0f);
+	DrawList->AddRectFilled(CardMin, FooterMax, FEEditorStyle::Card, 4.0f);
+	if (RenderFooter)
+	{
+		DrawList->AddRectFilled(ImVec2(CardMin.x, CardMax.y), FooterMax, FEEditorStyle::CardHovered, 4.0f, ImDrawFlags_RoundCornersBottom);
+		DrawList->AddLine(ImVec2(CardMin.x, CardMax.y), CardMax, FEEditorStyle::CardBorder);
+	}
+	DrawList->AddRect(CardMin, FooterMax, FEEditorStyle::CardBorder, 4.0f);
+
+	const bool bIcon = IconColor != 0;
+	const float IconPadding = bIcon ? 15.0f : 0.0f;
+	const float ImageSize = PreviewSize - IconPadding * 2.0f;
+	const ImVec4 ImageTint = bIcon ? FEEditorStyle::ToVec4(IconColor) : ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
+	// Previews are rendered by the engine and are upside down, icons are not.
+	const ImVec2 UV0 = ImVec2(0.0f, bIcon ? 0.0f : 1.0f);
+	const ImVec2 UV1 = ImVec2(1.0f, bIcon ? 1.0f : 0.0f);
 
 	ImGui::SetCursorScreenPos(ImVec2(CardMin.x + Padding, CardMin.y + Padding));
-	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(IconPadding, IconPadding));
 	ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-	if (ImGui::ImageButton("PreviewButton", PreviewTexture->GetTextureID(), ImVec2(PreviewSize, PreviewSize), ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f)))
+	if (ImGui::ImageButton("PreviewButton", PreviewTexture->GetTextureID(), ImVec2(ImageSize, ImageSize), UV0, UV1, ImVec4(0.0f, 0.0f, 0.0f, 0.0f), ImageTint))
 		bChangeRequested = true;
 	ImGui::PopStyleVar(2);
 	if (DropTarget != nullptr)
@@ -1480,7 +1497,10 @@ void FEEditorInspectorWindow::RenderResourceCard(const std::string ID, FETexture
 	ImGui::PopStyleVar();
 	ImGui::PopFont();
 
-	ImGui::SetCursorScreenPos(ImVec2(CardMin.x, CardMax.y));
+	if (RenderFooter)
+		RenderFooter(ImVec2(CardMin.x, CardMax.y), FooterMax);
+
+	ImGui::SetCursorScreenPos(ImVec2(CardMin.x, FooterMax.y));
 	ImGui::Dummy(ImVec2(0.0f, 0.0f));
 
 	bContextMenuOpened = false;
@@ -1565,24 +1585,89 @@ void FEEditorInspectorWindow::DisplayPointCloudProperties(FEEntity* PointCloudEn
 		CONTENT_BROWSER_WINDOW.OpenItemParentFolder(PointCloud);
 }
 
+// State of the effect and buttons to preview it, nothing here is saved.
+static void RenderParticlePlaybackFooter(FEParticleComponent& ParticleComponent, const ImVec2 Min, const ImVec2 Max)
+{
+	const bool bEmitting = ParticleComponent.IsEmitting();
+	std::string StateName = "Not playing";
+	ImU32 StateColor = FEEditorStyle::TextDisabled;
+	if (bEmitting)
+	{
+		StateName = "Emitting";
+		StateColor = FEEditorStyle::Success;
+	}
+	else if (ParticleComponent.GetAliveParticleCount() > 0)
+	{
+		StateName = "Finishing";
+		StateColor = FEEditorStyle::Warning;
+	}
+
+	const float SmallFontSize = 16.0f;
+	const float Padding = 10.0f;
+	const float CenterY = (Min.y + Max.y) / 2.0f;
+	const ImVec2 RestartButtonSize = ImVec2(84.0f, 26.0f);
+	const ImVec2 StopEmittingButtonSize = ImVec2(136.0f, 26.0f);
+	const ImVec2 StopEmittingButtonMin = ImVec2(Max.x - Padding - StopEmittingButtonSize.x, CenterY - StopEmittingButtonSize.y / 2.0f);
+	const ImVec2 RestartButtonMin = ImVec2(StopEmittingButtonMin.x - 6.0f - RestartButtonSize.x, StopEmittingButtonMin.y);
+
+	const float StateNameX = Min.x + 30.0f;
+	ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(Min.x + 17.0f, CenterY), 4.5f, StateColor, 16);
+	RenderTextAt(ImVec2(StateNameX, CenterY - SmallFontSize / 2.0f), FEEditorStyle::Text, StateName, SmallFontSize, std::max(RestartButtonMin.x - Padding - StateNameX, 1.0f));
+
+	if (RenderButtonAt("##Restart", "Restart", RestartButtonMin, RestartButtonSize, SmallFontSize))
+		ParticleComponent.Restart();
+	ShowToolTip("Plays the effect from the beginning.");
+
+	ImGui::BeginDisabled(!bEmitting);
+	if (RenderButtonAt("##StopEmitting", "Stop emitting", StopEmittingButtonMin, StopEmittingButtonSize, SmallFontSize))
+		ParticleComponent.StopEmitting();
+	ShowToolTip("No new particles, the ones that are alive finish their life.");
+	ImGui::EndDisabled();
+}
+
 void FEEditorInspectorWindow::DisplayParticleProperties(FEEntity* ParticleEntity)
 {
-	FEParticleEffect* ParticleEffect = ParticleEntity->GetComponent<FEParticleComponent>().GetParticleEffect();
+	FEParticleComponent& ParticleComponent = ParticleEntity->GetComponent<FEParticleComponent>();
+	FEParticleEffect* ParticleEffect = ParticleComponent.GetParticleEffect();
 
 	std::string Name = "No particle effect";
-	FETexture* PreviewTexture = RESOURCE_MANAGER.NoTexture;
+	ImU32 IconColor = FEEditorStyle::TextDisabled;
 	std::vector<std::string> InformationLines;
+	std::function<void(ImVec2 Min, ImVec2 Max)> RenderFooter = nullptr;
 	if (ParticleEffect != nullptr)
 	{
 		Name = ParticleEffect->GetName();
-		PreviewTexture = PREVIEW_MANAGER.GetPreview(ParticleEffect->GetID());
+		IconColor = FEEditorStyle::TypeParticleEffect;
 		InformationLines.push_back("Emitters: " + std::to_string(ParticleEffect->GetEmitterCount()));
+
+		const std::string AliveParticleCount = GetNumberWithSeparators(ParticleComponent.GetAliveParticleCount());
+		char PlaybackTime[32] = {};
+		sprintf_s(PlaybackTime, "%.1f s", ParticleComponent.GetPlaybackTime());
+		if (ParticleComponent.IsEmitting())
+		{
+			InformationLines.push_back(AliveParticleCount + " particles, " + PlaybackTime);
+		}
+		else if (!ParticleComponent.IsFinished())
+		{
+			InformationLines.push_back(AliveParticleCount + " particles left");
+		}
+
+		RenderFooter = [&ParticleComponent](const ImVec2 Min, const ImVec2 Max) { RenderParticlePlaybackFooter(ParticleComponent, Min, Max); };
 	}
 
 	bool bChangeParticleEffect = false;
 	bool bShowInFolder = false;
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 6.0f));
-	RenderResourceCard("ParticleEffectCard", PreviewTexture, Name, InformationLines, EntityChangeParticleEffectTarget, ParticleEffect != nullptr, bChangeParticleEffect, bShowInFolder);
+	RenderResourceCard("ParticleEffectCard", CONTENT_BROWSER_WINDOW.ParticleEffectLargeIcon, Name, InformationLines, EntityChangeParticleEffectTarget, ParticleEffect != nullptr, bChangeParticleEffect, bShowInFolder, "", IconColor, RenderFooter);
+
+	RenderRowLabel("Play on start", ImGui::CalcTextSize("Play on start").x + 14.0f);
+	bool bPlayOnStart = ParticleComponent.IsPlayOnStartEnabled();
+	if (ImGui::Checkbox("##PlayOnStart", &bPlayOnStart))
+	{
+		ParticleComponent.SetPlayOnStartEnabled(bPlayOnStart);
+		PROJECT_MANAGER.GetCurrent()->SetModified(true);
+	}
+	ShowToolTip("Plays the effect when the scene is loaded and when game mode starts. Without it the effect waits for Play from a script.");
 	ImGui::PopStyleVar();
 
 	if (bChangeParticleEffect)
