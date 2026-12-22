@@ -1080,10 +1080,10 @@ bool ParticleEffectEditorWindow::RenderRenderingValues(FEParticleEmitter* Emitte
 	RenderTextureOfParticlesAt(Texture, SlotMin, TextureSlotSize, ImGui::IsItemHovered() ? FEEditorStyle::Accent : FEEditorStyle::ButtonBorder);
 
 	const float TextX = SlotMin.x + TextureSlotSize + 14.0f;
-	const int FrameCount = Emitter->FlipbookColumns * Emitter->FlipbookRows;
+	const int CellCount = Emitter->FlipbookColumns * Emitter->FlipbookRows;
 	std::string TextureFacts = Texture != nullptr ? std::to_string(Texture->GetWidth()) + " x " + std::to_string(Texture->GetHeight()) : "Particles are soft round dots";
-	if (Texture != nullptr && FrameCount > 1)
-		TextureFacts += ", " + std::to_string(FrameCount) + " frames";
+	if (Texture != nullptr && CellCount > 1)
+		TextureFacts += ", " + std::to_string(Emitter->GetFlipbookFrameCount()) + " frames";
 
 	RenderTextAt(ImVec2(TextX, SlotMin.y + 2.0f), FEEditorStyle::TextMuted, "Texture", SmallFontSize);
 	RenderTextAt(ImVec2(TextX, SlotMin.y + 24.0f), Texture != nullptr ? FEEditorStyle::Text : FEEditorStyle::TextDisabled, Texture != nullptr ? Texture->GetName() : "None", SmallFontSize, RightX - TextX);
@@ -1107,18 +1107,46 @@ bool ParticleEffectEditorWindow::RenderRenderingValues(FEParticleEmitter* Emitte
 	ImGui::SetCursorScreenPos(ImVec2(SlotMin.x - 8.0f, SlotMin.y + TextureSlotSize + 10.0f));
 	ImGui::BeginDisabled(Texture == nullptr);
 	RenderValueLabel("Flipbook", FieldsX);
-	bChanged |= RenderFlipbookGridFields(Emitter->FlipbookColumns, Emitter->FlipbookRows, FieldsWidth);
-	ShowToolTipWithPadding("Columns and rows of animation frames in the texture. Frames go row by row from the left top corner, 1 x 1 is a texture without frames.");
-	if (FrameCount > 1)
+	if (RenderFlipbookGridFields(Emitter->FlipbookColumns, Emitter->FlipbookRows, FieldsWidth))
 	{
-		RenderValueLabel("Frames", FieldsX);
-		const char* FlipbookModeNames[2] = { "Play over lifetime", "One random frame" };
+		Emitter->FlipbookEmptyCellCount = 0;
+		bChanged = true;
+	}
+	ShowToolTipWithPadding("Columns and rows of animation frames in the texture. Frames go row by row from the left top corner, 1 x 1 is a texture without frames.");
+	if (CellCount > 1)
+	{
+		RenderValueLabel("Frame count", FieldsX);
+		int FrameCount = Emitter->GetFlipbookFrameCount();
+		ImGui::SetNextItemWidth(FieldsWidth);
+		if (ImGui::DragInt("##FlipbookFrameCount", &FrameCount, 0.1f, 1, CellCount, "%d", ImGuiSliderFlags_AlwaysClamp))
+		{
+			Emitter->FlipbookEmptyCellCount = CellCount - FrameCount;
+			bChanged = true;
+		}
+		ShowToolTipWithPadding("Make it smaller if the last cells of the texture are empty.");
+
+		RenderValueLabel("Flipbook mode", FieldsX);
+		const char* FlipbookModeNames[3] = { "Play over lifetime", "One random frame", "Loop" };
 		int FlipbookModeIndex = static_cast<int>(Emitter->FlipbookMode);
 		ImGui::SetNextItemWidth(FieldsWidth);
-		if (ImGui::Combo("##FlipbookMode", &FlipbookModeIndex, FlipbookModeNames, 2))
+		if (ImGui::Combo("##FlipbookMode", &FlipbookModeIndex, FlipbookModeNames, 3))
 		{
 			Emitter->FlipbookMode = static_cast<FEParticleFlipbookMode>(FlipbookModeIndex);
 			bChanged = true;
+		}
+
+		if (Emitter->FlipbookMode == FEParticleFlipbookMode::Loop)
+		{
+			RenderValueLabel("Frame rate", FieldsX);
+			ImGui::SetNextItemWidth(FieldsWidth);
+			bChanged |= ImGui::DragFloat("##FlipbookFramesPerSecond", &Emitter->FlipbookFramesPerSecond, 0.1f, 0.0f, 240.0f, "%.1f per second", ImGuiSliderFlags_AlwaysClamp);
+		}
+
+		if (Emitter->FlipbookMode != FEParticleFlipbookMode::RandomFrame)
+		{
+			RenderValueLabel("Blend frames", FieldsX);
+			bChanged |= ImGui::Checkbox("##BlendFlipbookFrames", &Emitter->bBlendFlipbookFrames);
+			ShowToolTipWithPadding("Mixes each frame with the next one, so a flipbook with few frames plays smoothly.");
 		}
 	}
 	ImGui::EndDisabled();
