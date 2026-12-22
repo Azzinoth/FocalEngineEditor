@@ -864,7 +864,16 @@ bool ParticleEffectEditorWindow::RenderEmitterValues(FEParticleEmitter* Emitter,
 		{
 			RenderValueLabel("Radius", FieldsX);
 			ImGui::SetNextItemWidth(FieldsWidth);
-			bChanged |= ImGui::DragFloat("##ShapeRadius", &Emitter->ShapeRadius, 0.01f, 0.0f, 10000.0f, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
+			if (ImGui::DragFloat("##ShapeRadius", &Emitter->ShapeRadius, 0.01f, 0.0f, 10000.0f, "%.2f m", ImGuiSliderFlags_AlwaysClamp))
+			{
+				Emitter->ShapeInnerRadius = std::min(Emitter->ShapeInnerRadius, Emitter->ShapeRadius);
+				bChanged = true;
+			}
+
+			RenderValueLabel("Inner radius", FieldsX);
+			ImGui::SetNextItemWidth(FieldsWidth);
+			bChanged |= ImGui::DragFloat("##ShapeInnerRadius", &Emitter->ShapeInnerRadius, 0.01f, 0.0f, Emitter->ShapeRadius, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
+			ShowToolTipWithPadding(Emitter->EmissionShape == FEParticleEmissionShape::Disc ? "Nothing is emitted closer to the center than this. 0 is a full disc, the same value as the radius leaves only its edge." : "Nothing is emitted closer to the center than this. 0 is a full sphere, the same value as the radius leaves only its surface.");
 		}
 		else if (Emitter->EmissionShape == FEParticleEmissionShape::Box)
 		{
