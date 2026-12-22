@@ -845,6 +845,10 @@ bool ParticleEffectEditorWindow::RenderEmitterValues(FEParticleEmitter* Emitter,
 		ImGui::SameLine(0.0f, 10.0f);
 		bChanged |= ImGui::Checkbox("Looping", &Emitter->bLooping);
 
+		RenderValueLabel("Local space", FieldsX);
+		bChanged |= ImGui::Checkbox("##LocalSpace", &Emitter->bLocalSpace);
+		ShowToolTipWithPadding("Particles move and turn together with their entity, like a flame on a torch. Without it they stay where they were emitted, like smoke behind a car.");
+
 		bChanged |= RenderSelectedBurst(Emitter, FieldsX, FieldsWidth);
 	}
 
