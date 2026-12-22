@@ -277,6 +277,39 @@ static bool RenderBlendModeList(FEBlendMode& BlendMode)
 	return BlendMode != PreviousBlendMode;
 }
 
+static bool RenderFlipbookGridFields(int& Columns, int& Rows, const float Width)
+{
+	const float FieldWidth = floorf((Width - ImGui::CalcTextSize("x").x - 12.0f) / 2.0f);
+	bool bChanged = false;
+
+	ImGui::BeginGroup();
+	ImGui::SetNextItemWidth(FieldWidth);
+	bChanged |= ImGui::DragInt("##FlipbookColumns", &Columns, 0.1f, 1, 64, "%d", ImGuiSliderFlags_AlwaysClamp);
+	ImGui::SameLine(0.0f, 6.0f);
+	ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextDisabled), "x");
+	ImGui::SameLine(0.0f, 6.0f);
+	ImGui::SetNextItemWidth(FieldWidth);
+	bChanged |= ImGui::DragInt("##FlipbookRows", &Rows, 0.1f, 1, 64, "%d", ImGuiSliderFlags_AlwaysClamp);
+	if (Columns * Rows == 1)
+		RenderOffTextInLastField();
+
+	ImGui::EndGroup();
+	return bChanged;
+}
+
+static std::vector<FEObject*> GetTexturesForParticles()
+{
+	std::vector<FEObject*> Result = { RESOURCE_MANAGER.NoTexture };
+	for (const FEUUID& TextureID : RESOURCE_MANAGER.GetTextureIDList())
+	{
+		FETexture* Texture = RESOURCE_MANAGER.GetTexture(TextureID);
+		if (Texture->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_2D && Texture->GetTag() != ENGINE_RESOURCE_TAG && Texture->GetTag() != EDITOR_RESOURCE_TAG)
+			Result.push_back(Texture);
+	}
+
+	return Result;
+}
+
 // Texture over squares that show where it is transparent, without a texture it is the soft round dot that particles are drawn as.
 static void RenderTextureOfParticlesAt(FETexture* Texture, const ImVec2 Min, const float Size, const ImU32 BorderColor)
 {
@@ -1047,7 +1080,11 @@ bool ParticleEffectEditorWindow::RenderRenderingValues(FEParticleEmitter* Emitte
 	RenderTextureOfParticlesAt(Texture, SlotMin, TextureSlotSize, ImGui::IsItemHovered() ? FEEditorStyle::Accent : FEEditorStyle::ButtonBorder);
 
 	const float TextX = SlotMin.x + TextureSlotSize + 14.0f;
-	const std::string TextureFacts = Texture != nullptr ? std::to_string(Texture->GetWidth()) + " x " + std::to_string(Texture->GetHeight()) : "Particles are soft round dots";
+	const int FrameCount = Emitter->FlipbookColumns * Emitter->FlipbookRows;
+	std::string TextureFacts = Texture != nullptr ? std::to_string(Texture->GetWidth()) + " x " + std::to_string(Texture->GetHeight()) : "Particles are soft round dots";
+	if (Texture != nullptr && FrameCount > 1)
+		TextureFacts += ", " + std::to_string(FrameCount) + " frames";
+
 	RenderTextAt(ImVec2(TextX, SlotMin.y + 2.0f), FEEditorStyle::TextMuted, "Texture", SmallFontSize);
 	RenderTextAt(ImVec2(TextX, SlotMin.y + 24.0f), Texture != nullptr ? FEEditorStyle::Text : FEEditorStyle::TextDisabled, Texture != nullptr ? Texture->GetName() : "None", SmallFontSize, RightX - TextX);
 	RenderTextAt(ImVec2(TextX, SlotMin.y + 46.0f), FEEditorStyle::TextDisabled, TextureFacts, TinyFontSize, RightX - TextX);
@@ -1058,7 +1095,7 @@ bool ParticleEffectEditorWindow::RenderRenderingValues(FEParticleEmitter* Emitte
 	{
 		ParticleEffectIDOfTextureSelection = ParticleEffectID;
 		EmitterIDOfTextureSelection = Emitter->ID;
-		SELECT_FEOBJECT_POPUP.Show(FE_TEXTURE, ChangeTextureCallback, Texture);
+		SELECT_FEOBJECT_POPUP.Show(FE_TEXTURE, ChangeTextureCallback, Texture, GetTexturesForParticles());
 	}
 
 	if (Texture != nullptr && RenderButtonAt("##RemoveTexture", "Remove", ImVec2(TextX + ButtonSize.x + 6.0f, ButtonY), ButtonSize, SmallFontSize))
@@ -1068,6 +1105,24 @@ bool ParticleEffectEditorWindow::RenderRenderingValues(FEParticleEmitter* Emitte
 	}
 
 	ImGui::SetCursorScreenPos(ImVec2(SlotMin.x - 8.0f, SlotMin.y + TextureSlotSize + 10.0f));
+	ImGui::BeginDisabled(Texture == nullptr);
+	RenderValueLabel("Flipbook", FieldsX);
+	bChanged |= RenderFlipbookGridFields(Emitter->FlipbookColumns, Emitter->FlipbookRows, FieldsWidth);
+	ShowToolTipWithPadding("Columns and rows of animation frames in the texture. Frames go row by row from the left top corner, 1 x 1 is a texture without frames.");
+	if (FrameCount > 1)
+	{
+		RenderValueLabel("Frames", FieldsX);
+		const char* FlipbookModeNames[2] = { "Play over lifetime", "One random frame" };
+		int FlipbookModeIndex = static_cast<int>(Emitter->FlipbookMode);
+		ImGui::SetNextItemWidth(FieldsWidth);
+		if (ImGui::Combo("##FlipbookMode", &FlipbookModeIndex, FlipbookModeNames, 2))
+		{
+			Emitter->FlipbookMode = static_cast<FEParticleFlipbookMode>(FlipbookModeIndex);
+			bChanged = true;
+		}
+	}
+	ImGui::EndDisabled();
+
 	RenderValueLabel("Blend mode", FieldsX);
 	ImGui::SetNextItemWidth(FieldsWidth);
 	bChanged |= RenderBlendModeList(Emitter->BlendMode);
@@ -1087,6 +1142,9 @@ bool ParticleEffectEditorWindow::SetTextureOfEmitter(const FEUUID& ParticleEffec
 	FEParticleEffect* ParticleEffect = RESOURCE_MANAGER.GetParticleEffect(ParticleEffectID);
 	FEParticleEmitter* Emitter = ParticleEffect == nullptr ? nullptr : ParticleEffect->GetEmitterByID(EmitterID);
 	if (Emitter == nullptr || Texture == nullptr || Texture->GetType() != FE_TEXTURE)
+		return false;
+
+	if (static_cast<const FETexture*>(Texture)->GetType() != FE_TEXTURE_TYPE::FE_TEXTURE_2D)
 		return false;
 
 	// "No texture" of the texture list removes the texture.
