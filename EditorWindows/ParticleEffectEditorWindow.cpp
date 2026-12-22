@@ -62,6 +62,13 @@ static bool RenderRangeFields(const char* ID, float& From, float& To, const floa
 	return bChanged;
 }
 
+static void RenderOffTextInLastField()
+{
+	const ImVec2 FieldMin = ImGui::GetItemRectMin();
+	const ImVec2 FieldMax = ImGui::GetItemRectMax();
+	RenderTextAt(ImVec2(FieldMax.x - GetTextWidth("off", TinyFontSize) - 8.0f, FieldMin.y + (FieldMax.y - FieldMin.y - TinyFontSize) / 2.0f), FEEditorStyle::TextDisabled, "off", TinyFontSize);
+}
+
 static bool RenderColorField(const char* ID, glm::vec4& Color, const float Width)
 {
 	bool bChanged = false;
@@ -870,6 +877,13 @@ bool ParticleEffectEditorWindow::RenderEmitterValues(FEParticleEmitter* Emitter,
 	{
 		RenderValueLabel("Acceleration", FieldsX);
 		bChanged |= RenderVectorFields("Acceleration", Emitter->Acceleration, FieldsWidth, 0.05f);
+
+		RenderValueLabel("Drag", FieldsX);
+		ImGui::SetNextItemWidth(FieldsWidth);
+		bChanged |= ImGui::DragFloat("##Drag", &Emitter->Drag, 0.01f, 0.0f, 100.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+		ShowToolTipWithPadding("Slows particles down like air does. With a drag of 1 a particle keeps 37% of its speed after one second, with 5 less than 1%.");
+		if (Emitter->Drag == 0.0f)
+			RenderOffTextInLastField();
 	}
 
 	if (RenderSectionTitle("Over lifetime", Width))
@@ -1057,7 +1071,7 @@ bool ParticleEffectEditorWindow::RenderRenderingValues(FEParticleEmitter* Emitte
 	bChanged |= ImGui::DragFloat("##FadeDistanceToSceneGeometry", &Emitter->FadeDistanceToSceneGeometry, 0.01f, 0.0f, 1000.0f, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
 	ShowToolTipWithPadding("Particles fade out over this distance in front of scene geometry, so there is no hard line where they go into a surface. This view has no geometry, the fade is seen in a scene.");
 	if (Emitter->FadeDistanceToSceneGeometry == 0.0f)
-		RenderTextAt(ImVec2(ImGui::GetItemRectMax().x - GetTextWidth("off", TinyFontSize) - 8.0f, ImGui::GetItemRectMin().y + (ImGui::GetItemRectSize().y - TinyFontSize) / 2.0f), FEEditorStyle::TextDisabled, "off", TinyFontSize);
+		RenderOffTextInLastField();
 
 	return bChanged;
 }
