@@ -869,6 +869,12 @@ bool ParticleEffectEditorWindow::RenderEmitterValues(FEParticleEmitter* Emitter,
 		RenderValueLabel("Size", FieldsX);
 		bChanged |= RenderRangeFields("Size", Emitter->MinStartSize, Emitter->MaxStartSize, FieldsWidth, 0.005f, 0.0f, 1000.0f, "%.2f m");
 
+		RenderValueLabel("Rotation", FieldsX);
+		bChanged |= RenderRangeFields("Rotation", Emitter->MinStartRotation, Emitter->MaxStartRotation, FieldsWidth, 1.0f, -360.0f, 360.0f, "%.0f deg");
+
+		RenderValueLabel("Spin", FieldsX);
+		bChanged |= RenderRangeFields("Spin", Emitter->MinRotationSpeed, Emitter->MaxRotationSpeed, FieldsWidth, 1.0f, -3600.0f, 3600.0f, "%.0f deg/s");
+
 		RenderValueLabel("Color", FieldsX);
 		bChanged |= RenderColorRangeFields("Color", Emitter->RandomStartColorFrom, Emitter->RandomStartColorTo, FieldsWidth);
 	}
