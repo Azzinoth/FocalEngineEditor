@@ -400,9 +400,12 @@ int CurveEditorWidget::GetSelectedKeyIndex() const
 	return SelectedKeyIndex;
 }
 
-void GradientEditorWidget::RenderPreview(const FEGradient& Gradient, const ImVec2 Min, const ImVec2 Size, const glm::vec4 ColorMultiplier)
+void GradientEditorWidget::RenderPreview(const FEGradient& Gradient, const ImVec2 Min, const ImVec2 Size, const glm::vec4 ColorMultiplier, const glm::vec4 SecondColorMultiplier)
 {
-	RenderGradientBar(Gradient, Min, ImVec2(Min.x + Size.x, Min.y + Size.y), Min.x, Min.x + Size.x, ColorMultiplier);
+	const ImVec2 Max = ImVec2(Min.x + Size.x, Min.y + Size.y);
+	RenderGradientBar(Gradient, Min, Max, Min.x, Max.x, ColorMultiplier);
+	if (SecondColorMultiplier != ColorMultiplier)
+		RenderGradientBar(Gradient, ImVec2(Min.x, floorf((Min.y + Max.y) / 2.0f)), Max, Min.x, Max.x, SecondColorMultiplier);
 }
 
 // Mark of a color key under the bar, its tip touches the bar.
@@ -418,7 +421,7 @@ static void RenderColorKeyMark(const float X, const float TipY, const glm::vec3 
 		DrawList->AddLine(ImVec2(X - HalfWidth + 2.0f, TipY + 17.5f), ImVec2(X + HalfWidth - 2.0f, TipY + 17.5f), FEEditorStyle::TextDisabled);
 }
 
-bool GradientEditorWidget::Render(const char* ID, FEGradient& Gradient, const float Width, const char* TimeStartName, const char* TimeEndName, const glm::vec4* ResultMultiplier)
+bool GradientEditorWidget::Render(const char* ID, FEGradient& Gradient, const float Width, const char* TimeStartName, const char* TimeEndName, const glm::vec4* ResultMultiplier, const glm::vec4* SecondResultMultiplier)
 {
 	// Names of the rows are at the left: alpha is the line over the bar, colors are the marks under it.
 	const float RowNamesWidth = 62.0f;
@@ -565,6 +568,8 @@ bool GradientEditorWidget::Render(const char* ID, FEGradient& Gradient, const fl
 		const ImVec2 ResultMin = ImVec2(BarMin.x, ImGui::GetItemRectMin().y);
 		const ImVec2 ResultMax = ImGui::GetItemRectMax();
 		RenderGradientBar(Gradient, ResultMin, ResultMax, TimeToX(0.0f, BarMin.x, BarWidth), TimeToX(1.0f, BarMin.x, BarWidth), *ResultMultiplier);
+		if (SecondResultMultiplier != nullptr && *SecondResultMultiplier != *ResultMultiplier)
+			RenderGradientBar(Gradient, ImVec2(ResultMin.x, floorf((ResultMin.y + ResultMax.y) / 2.0f)), ResultMax, TimeToX(0.0f, BarMin.x, BarWidth), TimeToX(1.0f, BarMin.x, BarWidth), *SecondResultMultiplier);
 		DrawList->AddRect(ResultMin, ResultMax, FEEditorStyle::CardBorder);
 		RenderTextAt(ImVec2(Min.x, (ResultMin.y + ResultMax.y - RowNameFontSize) / 2.0f), FEEditorStyle::TextMuted, "Result", RowNameFontSize);
 		TimeAxisNamesY = ResultMax.y + 4.0f;

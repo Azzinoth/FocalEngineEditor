@@ -27,9 +27,10 @@ class GradientEditorWidget
 public:
 	// Names are for the ends of the time axis. Returns true if the gradient was changed.
 	// With ResultMultiplier a row under the color keys shows the gradient multiplied by it.
-	bool Render(const char* ID, FEGradient& Gradient, float Width, const char* TimeStartName, const char* TimeEndName, const glm::vec4* ResultMultiplier = nullptr);
+	bool Render(const char* ID, FEGradient& Gradient, float Width, const char* TimeStartName, const char* TimeEndName, const glm::vec4* ResultMultiplier = nullptr, const glm::vec4* SecondResultMultiplier = nullptr);
 	// Fields of the selected key in one line. Returns true if the gradient was changed.
 	bool RenderSelectedKeyFields(FEGradient& Gradient);
 
-	static void RenderPreview(const FEGradient& Gradient, ImVec2 Min, ImVec2 Size, glm::vec4 ColorMultiplier = glm::vec4(1.0f));
+	// With two different multipliers the lower half is the gradient with the second one.
+	static void RenderPreview(const FEGradient& Gradient, ImVec2 Min, ImVec2 Size, glm::vec4 ColorMultiplier, glm::vec4 SecondColorMultiplier);
 };

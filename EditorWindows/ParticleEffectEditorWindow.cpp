@@ -62,6 +62,65 @@ static bool RenderRangeFields(const char* ID, float& From, float& To, const floa
 	return bChanged;
 }
 
+static bool RenderColorField(const char* ID, glm::vec4& Color, const float Width)
+{
+	bool bChanged = false;
+	ImGui::PushID(ID);
+	if (ImGui::ColorButton("##Color", ImVec4(Color.x, Color.y, Color.z, Color.w), ImGuiColorEditFlags_AlphaPreviewHalf, ImVec2(Width, ImGui::GetFrameHeight())))
+		ImGui::OpenPopup("##ColorPicker");
+
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 12.0f));
+	if (ImGui::BeginPopup("##ColorPicker"))
+	{
+		ImGui::SetNextItemWidth(260.0f);
+		bChanged = ImGui::ColorPicker4("##Picker", &Color.x, ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_NoSidePreview);
+		ImGui::EndPopup();
+	}
+	ImGui::PopStyleVar();
+
+	ImGui::PopID();
+	return bChanged;
+}
+
+static bool RenderColorRangeFields(const char* ID, glm::vec4& From, glm::vec4& To, const float Width)
+{
+	const float FieldWidth = floorf((Width - ImGui::CalcTextSize("to").x - 12.0f) / 2.0f);
+	const bool bColorsAreTheSame = From == To;
+	bool bChanged = false;
+
+	ImGui::PushID(ID);
+	if (RenderColorField("##From", From, FieldWidth))
+	{
+		if (bColorsAreTheSame)
+			To = From;
+
+		bChanged = true;
+	}
+
+	ImGui::SameLine(0.0f, 6.0f);
+	ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextDisabled), "to");
+	ImGui::SameLine(0.0f, 6.0f);
+	bChanged |= RenderColorField("##To", To, FieldWidth);
+
+	ImGui::PopID();
+	return bChanged;
+}
+
+static std::string GetSizeRangeText(const float MinSize, const float MaxSize)
+{
+	char Text[64] = {};
+	if (MinSize == MaxSize)
+	{
+		sprintf_s(Text, "%.2f m", MinSize);
+	}
+	else
+	{
+		sprintf_s(Text, "%.2f - %.2f m", MinSize, MaxSize);
+	}
+
+	return Text;
+}
+
 static bool RenderVectorFields(const char* ID, glm::vec3& Value, const float Width, const float Speed, const float LowestValue = -FLT_MAX)
 {
 	const ImU32 AxisColors[3] = { FEEditorStyle::AxisX, FEEditorStyle::AxisY, FEEditorStyle::AxisZ };
@@ -801,12 +860,10 @@ bool ParticleEffectEditorWindow::RenderEmitterValues(FEParticleEmitter* Emitter,
 		bChanged |= ImGui::DragFloat("##Spread", &Emitter->SpreadAngle, 0.5f, 0.0f, 180.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
 
 		RenderValueLabel("Size", FieldsX);
-		ImGui::SetNextItemWidth(FieldsWidth);
-		bChanged |= ImGui::DragFloat("##Size", &Emitter->StartSize, 0.005f, 0.0f, 1000.0f, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
+		bChanged |= RenderRangeFields("Size", Emitter->MinStartSize, Emitter->MaxStartSize, FieldsWidth, 0.005f, 0.0f, 1000.0f, "%.2f m");
 
 		RenderValueLabel("Color", FieldsX);
-		ImGui::SetNextItemWidth(FieldsWidth);
-		bChanged |= ImGui::ColorEdit4("##Color", &Emitter->StartColor.x, ImGuiColorEditFlags_DisplayHex);
+		bChanged |= RenderColorRangeFields("Color", Emitter->RandomStartColorFrom, Emitter->RandomStartColorTo, FieldsWidth);
 	}
 
 	if (RenderSectionTitle("Forces", Width))
@@ -908,7 +965,7 @@ bool ParticleEffectEditorWindow::RenderOverLifetimeValues(FEParticleEmitter* Emi
 	if (ImGui::InvisibleButton("##ColorOverLifetime", ColorPreviewSize))
 		ImGui::OpenPopup("##ColorOverLifetimeEditor");
 	const bool bColorPreviewIsActive = ImGui::IsItemHovered() || ImGui::IsPopupOpen("##ColorOverLifetimeEditor");
-	GradientEditorWidget::RenderPreview(Emitter->ColorOverLifetime, ColorPreviewMin, ColorPreviewSize, Emitter->StartColor);
+	GradientEditorWidget::RenderPreview(Emitter->ColorOverLifetime, ColorPreviewMin, ColorPreviewSize, Emitter->RandomStartColorFrom, Emitter->RandomStartColorTo);
 	DrawList->AddRect(ColorPreviewMin, ImVec2(ColorPreviewMin.x + ColorPreviewSize.x, ColorPreviewMin.y + ColorPreviewSize.y), bColorPreviewIsActive ? FEEditorStyle::Accent : FEEditorStyle::ButtonBorder, 3.0f);
 
 	RenderValueLabel("Size", FieldsX);
@@ -924,25 +981,27 @@ bool ParticleEffectEditorWindow::RenderOverLifetimeValues(FEParticleEmitter* Emi
 	ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 8.0f);
 	if (BeginOverLifetimeEditorPopup("##ColorOverLifetimeEditor", "Color over lifetime", ColorPreviewMin.y))
 	{
-		bChanged |= ColorOverLifetimeEditor.Render("##Gradient", Emitter->ColorOverLifetime, EditorWidth, "birth", "death", &Emitter->StartColor);
+		bChanged |= ColorOverLifetimeEditor.Render("##Gradient", Emitter->ColorOverLifetime, EditorWidth, "birth", "death", &Emitter->RandomStartColorFrom, &Emitter->RandomStartColorTo);
 		bChanged |= ColorOverLifetimeEditor.RenderSelectedKeyFields(Emitter->ColorOverLifetime);
-		ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextMuted), "Result is the gradient multiplied by the start color.");
+		ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextMuted), Emitter->RandomStartColorFrom == Emitter->RandomStartColorTo ? "Result is the gradient multiplied by the start color." : "Result is the gradient multiplied by both start colors.");
 		ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextDisabled), "%s", EditorHint);
 		ImGui::EndPopup();
 	}
 
 	if (BeginOverLifetimeEditorPopup("##SizeOverLifetimeEditor", "Size over lifetime", SizePreviewMin.y))
 	{
-		bChanged |= SizeOverLifetimeEditor.Render("##Curve", Emitter->SizeOverLifetime, EditorWidth, 170.0f, "birth", "death", "%g = %.2f m", Emitter->StartSize);
+		const std::string StartSizeText = GetSizeRangeText(Emitter->MinStartSize, Emitter->MaxStartSize);
+		const char* ValueLineFormat = Emitter->MinStartSize == Emitter->MaxStartSize ? "%g = %.2f m" : "%g = up to %.2f m";
+		bChanged |= SizeOverLifetimeEditor.Render("##Curve", Emitter->SizeOverLifetime, EditorWidth, 170.0f, "birth", "death", ValueLineFormat, Emitter->MaxStartSize);
 		bChanged |= SizeOverLifetimeEditor.RenderSelectedKeyFields(Emitter->SizeOverLifetime, "Multiplier");
 		if (SizeOverLifetimeEditor.GetSelectedKeyIndex() != -1)
 		{
 			const float Multiplier = Emitter->SizeOverLifetime.GetKey(SizeOverLifetimeEditor.GetSelectedKeyIndex()).Value;
-			ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextMuted), "Size at this key: %.2f x start size %.2f m = %.2f m", Multiplier, Emitter->StartSize, Multiplier * Emitter->StartSize);
+			ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextMuted), "Size at this key: %.2f x start size %s = %s", Multiplier, StartSizeText.c_str(), GetSizeRangeText(Multiplier * Emitter->MinStartSize, Multiplier * Emitter->MaxStartSize).c_str());
 		}
 		else
 		{
-			ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextMuted), "Start size %.2f m is multiplied by the curve.", Emitter->StartSize);
+			ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextMuted), "Start size %s is multiplied by the curve.", StartSizeText.c_str());
 		}
 
 		ImGui::TextColored(FEEditorStyle::ToVec4(FEEditorStyle::TextDisabled), "%s", EditorHint);
