@@ -902,11 +902,14 @@ bool ParticleEffectEditorWindow::RenderEmitterValues(FEParticleEmitter* Emitter,
 		RenderValueLabel("Size", FieldsX);
 		bChanged |= RenderRangeFields("Size", Emitter->MinStartSize, Emitter->MaxStartSize, FieldsWidth, 0.005f, 0.0f, 1000.0f, "%.2f m");
 
+		// Stretched particles are turned along their velocity.
+		ImGui::BeginDisabled(Emitter->StretchBySpeed > 0.0f);
 		RenderValueLabel("Rotation", FieldsX);
 		bChanged |= RenderRangeFields("Rotation", Emitter->MinStartRotation, Emitter->MaxStartRotation, FieldsWidth, 1.0f, -360.0f, 360.0f, "%.0f deg");
 
 		RenderValueLabel("Spin", FieldsX);
 		bChanged |= RenderRangeFields("Spin", Emitter->MinRotationSpeed, Emitter->MaxRotationSpeed, FieldsWidth, 1.0f, -3600.0f, 3600.0f, "%.0f deg/s");
+		ImGui::EndDisabled();
 
 		RenderValueLabel("Color", FieldsX);
 		bChanged |= RenderColorRangeFields("Color", Emitter->RandomStartColorFrom, Emitter->RandomStartColorTo, FieldsWidth);
@@ -1160,6 +1163,13 @@ bool ParticleEffectEditorWindow::RenderRenderingValues(FEParticleEmitter* Emitte
 	bChanged |= ImGui::DragFloat("##FadeDistanceToSceneGeometry", &Emitter->FadeDistanceToSceneGeometry, 0.01f, 0.0f, 1000.0f, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
 	ShowToolTipWithPadding("Particles fade out over this distance in front of scene geometry, so there is no hard line where they go into a surface. This view has no geometry, the fade is seen in a scene.");
 	if (Emitter->FadeDistanceToSceneGeometry == 0.0f)
+		RenderOffTextInLastField();
+
+	RenderValueLabel("Stretch", FieldsX);
+	ImGui::SetNextItemWidth(FieldsWidth);
+	bChanged |= ImGui::DragFloat("##StretchBySpeed", &Emitter->StretchBySpeed, 0.001f, 0.0f, 10.0f, "%.3f s", ImGuiSliderFlags_AlwaysClamp);
+	ShowToolTipWithPadding("Particles turn along their velocity and get longer by the distance they fly in this time, for sparks and rain. Rotation and spin are not used then.");
+	if (Emitter->StretchBySpeed == 0.0f)
 		RenderOffTextInLastField();
 
 	return bChanged;
