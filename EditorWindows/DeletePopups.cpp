@@ -414,11 +414,6 @@ std::vector<std::string> DeleteGameModelPopup::GetUserNames(const FEGameModel* G
 void DeleteGameModelPopup::DeleteGameModel(FEGameModel* GameModel)
 {
 	VIRTUAL_FILE_SYSTEM.LocateAndDeleteFile(GameModel);
-
-	if (EDITOR.GetFocusedScene() != nullptr)
-	{
-		EDITOR.GetFocusedScene()->PrepareForGameModelDeletion(GameModel);
-	}
 	RESOURCE_MANAGER.DeleteGameModel(GameModel);
 	PROJECT_MANAGER.GetCurrent()->SetModified(true);
 }
@@ -492,12 +487,82 @@ std::vector<std::string> DeletePrefabPopup::GetUserNames(const FEPrefab* Prefab)
 void DeletePrefabPopup::DeletePrefab(FEPrefab* Prefab)
 {
 	VIRTUAL_FILE_SYSTEM.LocateAndDeleteFile(Prefab);
-
-	if (EDITOR.GetFocusedScene() != nullptr)
-	{
-		EDITOR.GetFocusedScene()->PrepareForPrefabDeletion(Prefab);
-	}
+	PREFAB_EDITOR_MANAGER.CloseWindow(Prefab);
 	RESOURCE_MANAGER.DeletePrefab(Prefab);
+	PROJECT_MANAGER.GetCurrent()->SetModified(true);
+}
+
+DeleteParticleEffectPopup::DeleteParticleEffectPopup()
+{
+	PopupCaption = "Delete particle effect";
+	ObjectToWorkWith = nullptr;
+}
+
+void DeleteParticleEffectPopup::Show(FEParticleEffect* ParticleEffect)
+{
+	bShouldOpen = true;
+	ObjectToWorkWith = ParticleEffect;
+}
+
+void DeleteParticleEffectPopup::Render()
+{
+	ImGuiModalPopup::Render();
+
+	const bool bOpened = BeginStyledPopup(PopupCaption.c_str(), FEPopupTone::Danger);
+	if (bOpened && ObjectToWorkWith == nullptr)
+	{
+		ImGuiModalPopup::Close();
+	}
+	else if (bOpened)
+	{
+		const size_t EmitterCount = ObjectToWorkWith->GetEmitterCount();
+		DeletePopupContent Content;
+		Content.Heading = "Delete particle effect?";
+		Content.Name = ObjectToWorkWith->GetName();
+		Content.Facts = { "Particle effect, " + GetNumberWithSeparators(EmitterCount) + (EmitterCount == 1 ? " emitter" : " emitters") };
+
+		// TO-DO: should be done through counter, not by searching each time.
+		Content.UserNames = GetUserNames(ObjectToWorkWith);
+		Content.UsersCaption = GetUsersCaption(Content.UserNames.size(), "entity", "entities", "is left without a particle effect");
+
+		const int PressedButton = RenderDeletePopupContent(Content);
+		if (PressedButton == 1)
+		{
+			DeleteParticleEffect(ObjectToWorkWith);
+			ObjectToWorkWith = nullptr;
+		}
+
+		if (PressedButton != -1)
+			ImGuiModalPopup::Close();
+	}
+	EndStyledPopup(bOpened);
+}
+
+std::vector<std::string> DeleteParticleEffectPopup::GetUserNames(const FEParticleEffect* ParticleEffect)
+{
+	std::vector<std::string> Result;
+	const std::vector<FEScene*> SceneList = SCENE_MANAGER.GetAllScenes();
+	for (FEScene* Scene : SceneList)
+	{
+		// Preview in an opened window of the effect is not a user.
+		if (Scene->GetTag() == EDITOR_RESOURCE_TAG)
+			continue;
+
+		const std::vector<FEEntity*> EntityList = Scene->GetEntityListWithComponent<FEParticleComponent>();
+		for (FEEntity* Entity : EntityList)
+		{
+			if (Entity->GetComponent<FEParticleComponent>().GetParticleEffect() == ParticleEffect)
+				Result.push_back(Entity->GetName());
+		}
+	}
+
+	return Result;
+}
+
+void DeleteParticleEffectPopup::DeleteParticleEffect(FEParticleEffect* ParticleEffect)
+{
+	VIRTUAL_FILE_SYSTEM.LocateAndDeleteFile(ParticleEffect);
+	RESOURCE_MANAGER.DeleteParticleEffect(ParticleEffect);
 	PROJECT_MANAGER.GetCurrent()->SetModified(true);
 }
 
@@ -647,6 +712,14 @@ void DeleteDirectoryPopup::RecursiveDeletion(const std::string Path)
 		else if (CurrentObject->GetType() == FE_GAMEMODEL)
 		{
 			DeleteGameModelPopup::DeleteGameModel(RESOURCE_MANAGER.GetGameModel(CurrentObject->GetID()));
+		}
+		else if (CurrentObject->GetType() == FE_PARTICLE_EFFECT)
+		{
+			DeleteParticleEffectPopup::DeleteParticleEffect(RESOURCE_MANAGER.GetParticleEffect(CurrentObject->GetID()));
+		}
+		else if (CurrentObject->GetType() == FE_PREFAB)
+		{
+			DeletePrefabPopup::DeletePrefab(RESOURCE_MANAGER.GetPrefab(CurrentObject->GetID()));
 		}
 	}
 

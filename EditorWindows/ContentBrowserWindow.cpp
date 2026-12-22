@@ -147,7 +147,7 @@ static bool HasPreview(const FE_OBJECT_TYPE Type)
 
 static bool CanBeDeleted(const FE_OBJECT_TYPE Type)
 {
-	return Type == FE_NULL || Type == FE_MESH || Type == FE_POINT_CLOUD || Type == FE_TEXTURE || Type == FE_MATERIAL || Type == FE_GAMEMODEL || Type == FE_PREFAB;
+	return Type == FE_NULL || Type == FE_MESH || Type == FE_POINT_CLOUD || Type == FE_TEXTURE || Type == FE_MATERIAL || Type == FE_GAMEMODEL || Type == FE_PREFAB || Type == FE_PARTICLE_EFFECT;
 }
 
 // Facts about an item as label and value.
@@ -1423,6 +1423,10 @@ void FEEditorContentBrowserWindow::RenderItemMenu(FEObject* Item)
 			else if (Type == FE_PREFAB)
 			{
 				DeletePrefabPopup::GetInstance().Show(RESOURCE_MANAGER.GetPrefab(Item->GetID()));
+			}
+			else if (Type == FE_PARTICLE_EFFECT)
+			{
+				DeleteParticleEffectPopup::GetInstance().Show(RESOURCE_MANAGER.GetParticleEffect(Item->GetID()));
 			}
 		}
 	}

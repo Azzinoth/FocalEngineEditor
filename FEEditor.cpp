@@ -983,6 +983,7 @@ void FEEditor::RenderAllSubWindows()
 	DeleteGameModelPopup::GetInstance().Render();
 	DeleteMaterialPopup::GetInstance().Render();
 	DeletePrefabPopup::GetInstance().Render();
+	DeleteParticleEffectPopup::GetInstance().Render();
 	DeleteDirectoryPopup::GetInstance().Render();
 
 	ResizeTexturePopup::GetInstance().Render();

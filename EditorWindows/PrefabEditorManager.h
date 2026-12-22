@@ -33,6 +33,7 @@ public:
 	SINGLETON_PUBLIC_PART(FEPrefabEditorManager)
 
 	void PrepareEditWinow(FEPrefab* Prefab);
+	void CloseWindow(FEPrefab* Prefab);
 	void Clear();
 
 	bool IsPrefabWindowOpen(FEPrefab* Prefab);

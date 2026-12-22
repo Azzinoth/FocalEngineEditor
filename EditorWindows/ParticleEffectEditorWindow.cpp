@@ -1168,7 +1168,7 @@ bool ParticleEffectEditorWindow::RenderRenderingValues(FEParticleEmitter* Emitte
 	RenderValueLabel("Stretch", FieldsX);
 	ImGui::SetNextItemWidth(FieldsWidth);
 	bChanged |= ImGui::DragFloat("##StretchBySpeed", &Emitter->StretchBySpeed, 0.001f, 0.0f, 10.0f, "%.3f s", ImGuiSliderFlags_AlwaysClamp);
-	ShowToolTipWithPadding("Particles turn along their velocity and get longer by the distance they fly in this time, for sparks and rain. Rotation and spin are not used then.");
+	ShowToolTipWithPadding("Particles are drawn as streaks along their direction of movement, longer by the distance they fly in this time. Good for sparks and rain. Rotation and spin are not used then.");
 	if (Emitter->StretchBySpeed == 0.0f)
 		RenderOffTextInLastField();
 

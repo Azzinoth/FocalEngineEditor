@@ -102,6 +102,22 @@ public:
 	void Render() override;
 };
 
+class DeleteParticleEffectPopup : public ImGuiModalPopup
+{
+	SINGLETON_PRIVATE_PART(DeleteParticleEffectPopup)
+
+	friend DeleteDirectoryPopup;
+	FEParticleEffect* ObjectToWorkWith;
+
+	static void DeleteParticleEffect(FEParticleEffect* ParticleEffect);
+public:
+	SINGLETON_PUBLIC_PART(DeleteParticleEffectPopup)
+
+	static std::vector<std::string> GetUserNames(const FEParticleEffect* ParticleEffect);
+	void Show(FEParticleEffect* ParticleEffect);
+	void Render() override;
+};
+
 class DeleteDirectoryPopup : public ImGuiModalPopup
 {
 	SINGLETON_PRIVATE_PART(DeleteDirectoryPopup)

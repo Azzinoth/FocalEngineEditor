@@ -188,6 +188,12 @@ void FEPrefabEditorManager::PrepareEditWinow(FEPrefab* Prefab)
 	EDITOR.RegisterEditorSceneWindow(PrefabWindows[Prefab]);
 }
 
+void FEPrefabEditorManager::CloseWindow(FEPrefab* Prefab)
+{
+	if (IsPrefabWindowOpen(Prefab))
+		PrefabWindows[Prefab]->bUserRequestedClose = true;
+}
+
 void FEPrefabEditorManager::ApplyModificationsToPrefabScene(FEPrefabSceneEditorWindow* Window)
 {
 	FEPrefab* Prefab = nullptr;
