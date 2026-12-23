@@ -939,6 +939,27 @@ bool ParticleEffectEditorWindow::RenderEmitterValues(FEParticleEmitter* Emitter,
 		ShowToolTipWithPadding("Slows particles down like air does. With a drag of 1 a particle keeps 37% of its speed after one second, with 5 less than 1%.");
 		if (Emitter->Drag == 0.0f)
 			RenderOffTextInLastField();
+
+		RenderValueLabel("Noise", FieldsX);
+		ImGui::SetNextItemWidth(FieldsWidth);
+		bChanged |= ImGui::DragFloat("##NoiseStrength", &Emitter->NoiseStrength, 0.02f, 0.0f, 1000.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+		ShowToolTipWithPadding("Acceleration that makes particles swirl, each place has its own direction. Use it together with drag, without drag particles become faster and faster.");
+		if (Emitter->NoiseStrength == 0.0f)
+		{
+			RenderOffTextInLastField();
+		}
+		else
+		{
+			RenderValueLabel("Frequency", FieldsX);
+			ImGui::SetNextItemWidth(FieldsWidth);
+			bChanged |= ImGui::DragFloat("##NoiseFrequency", &Emitter->NoiseFrequency, 0.01f, 0.0f, 100.0f, "%.2f per meter", ImGuiSliderFlags_AlwaysClamp);
+			ShowToolTipWithPadding("How many swirls of noise fit in one meter. A small value moves neighbours together in wide waves, with a big one each particle goes its own way.");
+
+			RenderValueLabel("Scroll speed", FieldsX);
+			ImGui::SetNextItemWidth(FieldsWidth);
+			bChanged |= ImGui::DragFloat("##NoiseScrollSpeed", &Emitter->NoiseScrollSpeed, 0.01f, 0.0f, 100.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+			ShowToolTipWithPadding("How fast the noise changes with time. With 0 particles that start at the same place always follow the same path.");
+		}
 	}
 
 	if (RenderSectionTitle("Over lifetime", Width))
