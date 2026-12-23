@@ -11,6 +11,8 @@ class ParticleEffectEditorWindow : public FEAssetViewWindow
 
 	float PlaybackSpeed = 1.0f;
 	bool bPaused = false;
+	bool bEmissionStoppedByUser = false;
+	float SecondsAfterFinish = 0.0f;
 
 	bool bSettingsFolded = false;
 	std::unordered_map<std::string, bool> FoldedSections;
@@ -36,6 +38,8 @@ class ParticleEffectEditorWindow : public FEAssetViewWindow
 	// Returns true if the texture was set.
 	static bool SetTextureOfEmitter(const FEUUID& ParticleEffectID, const FEUUID& EmitterID, const FEObject* Texture);
 
+	// Effect without looping emitters is played again after it has finished.
+	void ReplayFinishedEffect();
 	float GetPlaybackStripHeight(float ViewHeight) const;
 	void RenderPlaybackStrip(ImRect View, float StripHeight);
 	// Lanes of emitters over the time of the effect, with a time axis and chips of hidden lanes.

@@ -9,6 +9,7 @@ static const float FoldedTimelineRowHeight = 18.0f;
 static const float TimelineAxisHeight = 28.0f;
 static const float HiddenTimelineLanesRowHeight = 30.0f;
 static const double SecondsShownInTimeline = 12.0;
+static const float SecondsBeforeReplay = 0.5f;
 static const float SectionTitleHeight = 30.0f;
 static const float SmallFontSize = 16.0f;
 static const float TinyFontSize = 13.0f;
@@ -381,6 +382,20 @@ void ParticleEffectEditorWindow::Open(FEParticleEffect* ParticleEffect)
 	EDITOR.RegisterEditorSceneWindow(NewWindow);
 }
 
+void ParticleEffectEditorWindow::ReplayFinishedEffect()
+{
+	FEParticleComponent& ParticleComponent = PreviewEntity->GetComponent<FEParticleComponent>();
+	if (bPaused || bEmissionStoppedByUser || !ParticleComponent.IsFinished())
+	{
+		SecondsAfterFinish = 0.0f;
+		return;
+	}
+
+	SecondsAfterFinish += ImGui::GetIO().DeltaTime;
+	if (SecondsAfterFinish >= SecondsBeforeReplay)
+		ParticleComponent.Restart();
+}
+
 float ParticleEffectEditorWindow::GetPlaybackStripHeight(const float ViewHeight) const
 {
 	if (bTimelineFolded)
@@ -421,13 +436,19 @@ void ParticleEffectEditorWindow::RenderPlaybackStrip(const ImRect View, const fl
 
 	const float ButtonY = Min.y + 10.0f;
 	if (RenderButtonAt("##Restart", "Restart", ImVec2(Min.x + 10.0f, ButtonY), ImVec2(84.0f, 34.0f), SmallFontSize))
+	{
 		ParticleComponent.Restart();
+		bEmissionStoppedByUser = false;
+	}
 
 	if (RenderButtonAt("##Pause", bPaused ? "Play" : "Pause", ImVec2(Min.x + 102.0f, ButtonY), ImVec2(72.0f, 34.0f), SmallFontSize, bPaused))
 		bPaused = !bPaused;
 
 	if (RenderButtonAt("##StopEmitting", "Stop emitting", ImVec2(Min.x + 182.0f, ButtonY), ImVec2(136.0f, 34.0f), SmallFontSize))
+	{
 		ParticleComponent.StopEmitting();
+		bEmissionStoppedByUser = true;
+	}
 	ShowToolTipWithPadding("No new particles, the ones that are alive finish their life. Restart plays the effect again.");
 
 	const float Speeds[4] = { 0.25f, 0.5f, 1.0f, 2.0f };
@@ -1199,6 +1220,13 @@ bool ParticleEffectEditorWindow::RenderRenderingValues(FEParticleEmitter* Emitte
 	if (Emitter->FadeDistanceToSceneGeometry == 0.0f)
 		RenderOffTextInLastField();
 
+	RenderValueLabel("Camera fade", FieldsX);
+	ImGui::SetNextItemWidth(FieldsWidth);
+	bChanged |= ImGui::DragFloat("##FadeDistanceToCamera", &Emitter->FadeDistanceToCamera, 0.01f, 0.0f, 1000.0f, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
+	ShowToolTipWithPadding("Particles that are closer to the camera than this distance fade out. Without it a camera that flies through smoke is covered by single particles, and each of them disappears at once.");
+	if (Emitter->FadeDistanceToCamera == 0.0f)
+		RenderOffTextInLastField();
+
 	RenderValueLabel("Stretch", FieldsX);
 	ImGui::SetNextItemWidth(FieldsWidth);
 	bChanged |= ImGui::DragFloat("##StretchBySpeed", &Emitter->StretchBySpeed, 0.001f, 0.0f, 10.0f, "%.3f s", ImGuiSliderFlags_AlwaysClamp);
@@ -1319,6 +1347,7 @@ void ParticleEffectEditorWindow::Render()
 		return;
 
 	PreviewEntity->GetComponent<FEParticleComponent>().SetPlaybackSpeed(bPaused ? 0.0f : PlaybackSpeed);
+	ReplayFinishedEffect();
 	// At the start, and when the selected emitter was removed by other code, the first emitter is selected.
 	if (ParticleEffect->GetEmitterByID(SelectedEmitterID) == nullptr && ParticleEffect->GetEmitterCount() > 0)
 		SelectedEmitterID = ParticleEffect->GetEmitter(0)->ID;
