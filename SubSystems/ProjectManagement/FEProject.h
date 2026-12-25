@@ -84,7 +84,7 @@ private:
 	bool bModified = false;
 	// Versions of editor and engine that project was created with.
 	Json::Value CreatedWith;
-	std::vector<FEObject*> UnSavedObjects;
+	std::unordered_set<FEUUID> UnSavedObjectIDs;
 
 	std::vector<std::string> FilesToDelete;
 

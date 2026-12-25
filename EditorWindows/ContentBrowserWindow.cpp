@@ -1343,7 +1343,11 @@ void FEEditorContentBrowserWindow::RenderItemMenu(FEObject* Item)
 
 		bool bUseAdvancedRendering = PointCloud->IsAdvancedRenderingEnabled();
 		if (ImGui::MenuItem("Advanced rendering", nullptr, &bUseAdvancedRendering))
+		{
 			PointCloud->SetAdvancedRenderingEnabled(bUseAdvancedRendering);
+			PROJECT_MANAGER.GetCurrent()->AddUnSavedObject(PointCloud);
+			PROJECT_MANAGER.GetCurrent()->SetModified(true);
+		}
 	}
 	else if (Type == FE_GAMEMODEL && !bReadOnly)
 	{

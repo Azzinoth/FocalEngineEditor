@@ -85,7 +85,6 @@ void FEEditorHaloSelectionEffect::UpdateResources(FEScene* Scene)
 		return;
 
 	DeletePostProcess(CurrentHaloSelectionData);
-	std::vector<FEPostProcess*>& PostProcesses = CameraData->PostProcessEffects;
 
 	delete CurrentHaloSelectionData->HaloObjectsFB;
 	CurrentHaloSelectionData->HaloObjectsFB = RESOURCE_MANAGER.CreateFramebuffer(FE_COLOR_ATTACHMENT, CameraData->SceneToTextureFB->GetWidth(), CameraData->SceneToTextureFB->GetHeight());
@@ -117,9 +116,10 @@ void FEEditorHaloSelectionEffect::UpdateResources(FEScene* Scene)
 	CurrentHaloSelectionData->PostProcess->Stages.back()->InTexture.push_back(CurrentHaloSelectionData->PostProcess->Stages[0]->OutTexture);
 	CurrentHaloSelectionData->PostProcess->ReplaceOutTexture(3, RESOURCE_MANAGER.CreateSameFormatTexture(CameraData->SceneToTextureFB->GetColorAttachment(), CameraData->SceneToTextureFB->GetWidth() / 4, CameraData->SceneToTextureFB->GetHeight() / 4));
 
-	CurrentHaloSelectionData->PostProcess->AddStage(new FEPostProcessStage(FE_POST_PROCESS_OWN_TEXTURE, HaloFinalShader));
+	CurrentHaloSelectionData->PostProcess->AddStage(new FEPostProcessStage(FE_POST_PROCESS_IMAGE_BEFORE_EFFECT, HaloFinalShader));
 
-	CurrentHaloSelectionData->PostProcess->Stages.back()->InTexture.push_back(PostProcesses[PostProcesses.size() - 1]->Stages.back()->OutTexture);
+	// Renderer sets this texture every frame.
+	CurrentHaloSelectionData->PostProcess->Stages.back()->InTexture.push_back(nullptr);
 	CurrentHaloSelectionData->PostProcess->Stages.back()->InTextureSource.push_back(FE_POST_PROCESS_OWN_TEXTURE);
 	CurrentHaloSelectionData->PostProcess->Stages.back()->InTexture.push_back(CurrentHaloSelectionData->PostProcess->Stages[3]->OutTexture);
 	CurrentHaloSelectionData->PostProcess->Stages.back()->InTextureSource.push_back(FE_POST_PROCESS_OWN_TEXTURE);
@@ -199,7 +199,6 @@ void FEEditorHaloSelectionEffect::AddSceneData(const FEUUID& SceneID)
 	FECameraRenderingData* CameraData = RENDERER.GetCameraRenderingData(MainCamera);
 	if (CameraData == nullptr)
 		return;
-	std::vector<FEPostProcess*>& PostProcesses = CameraData->PostProcessEffects;
 
 	PerSceneData[SceneID]->HaloObjectsFB = RESOURCE_MANAGER.CreateFramebuffer(FE_COLOR_ATTACHMENT, CameraData->SceneToTextureFB->GetWidth(), CameraData->SceneToTextureFB->GetHeight());
 	PerSceneData[SceneID]->PostProcess = ENGINE.CreatePostProcess("selectionHaloEffect", CameraData->SceneToTextureFB->GetWidth() / 4, CameraData->SceneToTextureFB->GetHeight() / 4);
@@ -230,9 +229,10 @@ void FEEditorHaloSelectionEffect::AddSceneData(const FEUUID& SceneID)
 	PerSceneData[SceneID]->PostProcess->Stages.back()->InTexture.push_back(PerSceneData[SceneID]->PostProcess->Stages[0]->OutTexture);
 	PerSceneData[SceneID]->PostProcess->ReplaceOutTexture(3, RESOURCE_MANAGER.CreateSameFormatTexture(CameraData->SceneToTextureFB->GetColorAttachment(), CameraData->SceneToTextureFB->GetWidth() / 4, CameraData->SceneToTextureFB->GetHeight() / 4));
 
-	PerSceneData[SceneID]->PostProcess->AddStage(new FEPostProcessStage(FE_POST_PROCESS_OWN_TEXTURE, HaloFinalShader));
+	PerSceneData[SceneID]->PostProcess->AddStage(new FEPostProcessStage(FE_POST_PROCESS_IMAGE_BEFORE_EFFECT, HaloFinalShader));
 
-	PerSceneData[SceneID]->PostProcess->Stages.back()->InTexture.push_back(PostProcesses[PostProcesses.size() - 1]->Stages.back()->OutTexture);
+	// Renderer sets this texture every frame.
+	PerSceneData[SceneID]->PostProcess->Stages.back()->InTexture.push_back(nullptr);
 	PerSceneData[SceneID]->PostProcess->Stages.back()->InTextureSource.push_back(FE_POST_PROCESS_OWN_TEXTURE);
 	PerSceneData[SceneID]->PostProcess->Stages.back()->InTexture.push_back(PerSceneData[SceneID]->PostProcess->Stages[3]->OutTexture);
 	PerSceneData[SceneID]->PostProcess->Stages.back()->InTextureSource.push_back(FE_POST_PROCESS_OWN_TEXTURE);

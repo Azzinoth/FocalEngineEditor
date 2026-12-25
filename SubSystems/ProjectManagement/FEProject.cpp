@@ -41,34 +41,20 @@ void FEProject::SaveResources(std::string DirectoryPath, bool bFullSave)
 	if (!bFullSave)
 	{
 		// Saving all unsaved objects.
-		for (size_t i = 0; i < UnSavedObjects.size(); i++)
+		for (const FEUUID& ObjectID : UnSavedObjectIDs)
 		{
-			switch (UnSavedObjects[i]->GetType())
-			{
-				case FE_MESH:
-				{
-					FEMesh* MeshToSave = RESOURCE_MANAGER.GetMesh(UnSavedObjects[i]->GetID());
-					if (MeshToSave != nullptr)
-						RESOURCE_MANAGER.SaveFEMesh(MeshToSave, (DirectoryPath + UNIQUE_ID.ToString(MeshToSave->GetID()) + std::string(".model")));
-					break;
-				}
+			// Object could be deleted after it was added to the list.
+			FEMesh* MeshToSave = RESOURCE_MANAGER.GetMesh(ObjectID);
+			if (MeshToSave != nullptr)
+				RESOURCE_MANAGER.SaveFEMesh(MeshToSave, (DirectoryPath + UNIQUE_ID.ToString(ObjectID) + std::string(".model")));
 
-				case FE_POINT_CLOUD:
-				{
-					FEPointCloud* PointCloudToSave = RESOURCE_MANAGER.GetPointCloud(UnSavedObjects[i]->GetID());
-					if (PointCloudToSave != nullptr)
-						RESOURCE_MANAGER.SaveFEPointCloud(PointCloudToSave, (DirectoryPath + UNIQUE_ID.ToString(PointCloudToSave->GetID()) + std::string(".pointcloud")).c_str());
-					break;
-				}
+			FEPointCloud* PointCloudToSave = RESOURCE_MANAGER.GetPointCloud(ObjectID);
+			if (PointCloudToSave != nullptr)
+				RESOURCE_MANAGER.SaveFEPointCloud(PointCloudToSave, (DirectoryPath + UNIQUE_ID.ToString(ObjectID) + std::string(".pointcloud")).c_str());
 
-				case FE_TEXTURE:
-				{
-					FETexture* TextureToSave = RESOURCE_MANAGER.GetTexture(UnSavedObjects[i]->GetID());
-					if (TextureToSave != nullptr)
-						RESOURCE_MANAGER.SaveFETexture(TextureToSave, (DirectoryPath + UNIQUE_ID.ToString(TextureToSave->GetID()) + std::string(".texture")));
-					break;
-				}
-			}
+			FETexture* TextureToSave = RESOURCE_MANAGER.GetTexture(ObjectID);
+			if (TextureToSave != nullptr)
+				RESOURCE_MANAGER.SaveFETexture(TextureToSave, (DirectoryPath + UNIQUE_ID.ToString(ObjectID) + std::string(".texture")));
 		}
 	}
 
@@ -496,6 +482,7 @@ void FEProject::SaveProject(bool bFullSave)
 
 	// Saving resources.
 	SaveResources(ProjectFolder, bFullSave);
+	UnSavedObjectIDs.clear();
 
 	// After saving resources we restore editor cameras as main cameras.
 	SetEditorCamerasInsteadOfProperMainCameras();
@@ -958,7 +945,10 @@ void FEProject::SetModified(const bool NewValue)
 
 void FEProject::AddUnSavedObject(FEObject* Object)
 {
-	UnSavedObjects.push_back(Object);
+	if (Object == nullptr)
+		return;
+
+	UnSavedObjectIDs.insert(Object->GetID());
 }
 
 void FEProject::SetProjectFolder(const std::string NewValue)
