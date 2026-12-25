@@ -48,6 +48,7 @@ public:
 
 	void Render() override;
 
+	static void MarkTextureAsModified(FETexture* Texture);
 	static std::string ReadableSize(size_t Bytes);
 	static size_t EstimateBytesPerPixel(GLint InternalFormat);
 	static std::string GetFormatName(GLint InternalFormat);

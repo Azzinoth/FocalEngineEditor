@@ -81,7 +81,12 @@ static bool RenderColorField(const char* ID, glm::vec4& Color, const float Width
 	if (ImGui::BeginPopup("##ColorPicker"))
 	{
 		ImGui::SetNextItemWidth(260.0f);
-		bChanged = ImGui::ColorPicker4("##Picker", &Color.x, ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_NoSidePreview);
+		bChanged = ImGui::ColorPicker4("##Picker", &Color.x, ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float);
+		if (bChanged)
+		{
+			Color = glm::max(Color, glm::vec4(0.0f));
+			Color.w = std::min(Color.w, 1.0f);
+		}
 		ImGui::EndPopup();
 	}
 	ImGui::PopStyleVar();
@@ -920,7 +925,7 @@ bool ParticleEffectEditorWindow::RenderEmitterValues(FEParticleEmitter* Emitter,
 		bChanged |= RenderRangeFields("Lifetime", Emitter->MinParticleLifetime, Emitter->MaxParticleLifetime, FieldsWidth, 0.01f, 0.01f, 1000.0f, "%.2f s");
 
 		RenderValueLabel("Speed", FieldsX);
-		bChanged |= RenderRangeFields("Speed", Emitter->MinStartSpeed, Emitter->MaxStartSpeed, FieldsWidth, 0.05f, 0.0f, 10000.0f, "%.1f");
+		bChanged |= RenderRangeFields("Speed", Emitter->MinStartSpeed, Emitter->MaxStartSpeed, FieldsWidth, 0.05f, -10000.0f, 10000.0f, "%.1f");
 
 		// A disc is turned by the direction, a sphere and a box with velocity away from their center do not use it.
 		const bool bShapeIsSphereOrBox = Emitter->EmissionShape == FEParticleEmissionShape::Sphere || Emitter->EmissionShape == FEParticleEmissionShape::Box;

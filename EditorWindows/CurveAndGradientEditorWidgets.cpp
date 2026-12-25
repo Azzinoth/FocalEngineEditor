@@ -596,7 +596,12 @@ bool GradientEditorWidget::RenderSelectedKeyFields(FEGradient& Gradient)
 
 		RenderFieldName("Color", false);
 		ImGui::SetNextItemWidth(130.0f);
-		bChanged |= ImGui::ColorEdit3("##Color", &Key.Color.x, ImGuiColorEditFlags_DisplayHex);
+		if (ImGui::ColorEdit3("##Color", &Key.Color.x, ImGuiColorEditFlags_DisplayHex | ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float))
+		{
+			Key.Color = glm::max(Key.Color, glm::vec3(0.0f));
+			bChanged = true;
+		}
+
 		bChanged |= RenderInterpolationList(Key.InterpolationToNextKey);
 
 		if (bChanged)

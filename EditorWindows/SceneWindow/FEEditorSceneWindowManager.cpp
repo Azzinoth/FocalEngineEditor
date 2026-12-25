@@ -352,9 +352,17 @@ void FEEditorSceneWindowManager::RemoveUserClosedWindows()
 			}
 		}
 
+		const FEUUID ClosedSceneID = SceneWindows[i]->SceneID;
 		delete SceneWindows[i];
 		SceneWindows.erase(SceneWindows.begin() + i);
 		i--;
+
+		FEScene* ClosedScene = SCENE_MANAGER.GetSceneByID(ClosedSceneID);
+		if (ClosedScene != nullptr)
+		{
+			ClosedScene->SetFlag(FESceneFlag::Renderable, false);
+			ClosedScene->SetFlag(FESceneFlag::EditorMode, false);
+		}
 	}
 }
 

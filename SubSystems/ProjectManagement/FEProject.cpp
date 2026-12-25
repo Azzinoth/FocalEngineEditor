@@ -125,7 +125,7 @@ void FEProject::SaveResources(std::string DirectoryPath, bool bFullSave)
 		TexturesData[UNIQUE_ID.ToString(Texture->GetID())]["FEObjectData"] = RESOURCE_MANAGER.SaveFEObjectPart(Texture);
 		TexturesData[UNIQUE_ID.ToString(Texture->GetID())]["FileName"] = UNIQUE_ID.ToString(Texture->GetID()) + ".texture";
 
-		if (bFullSave || !FILE_SYSTEM.DoesFileExist(DirectoryPath + UNIQUE_ID.ToString(Texture->GetID()) + ".texture"))
+		if (bFullSave || Texture->IsDirty() || !FILE_SYSTEM.DoesFileExist(DirectoryPath + UNIQUE_ID.ToString(Texture->GetID()) + ".texture"))
 			RESOURCE_MANAGER.SaveFETexture(Texture, (DirectoryPath + UNIQUE_ID.ToString(Texture->GetID()) + std::string(".texture")));
 
 		Texture->SetDirtyFlag(false);
@@ -875,6 +875,10 @@ void FEProject::AddMissingVFSData()
 	OtherResourceList.insert(OtherResourceList.end(), GameModelList.begin(), GameModelList.end());
 	std::vector<FEUUID> PrefabList = RESOURCE_MANAGER.GetPrefabIDList();
 	OtherResourceList.insert(OtherResourceList.end(), PrefabList.begin(), PrefabList.end());
+	std::vector<FEUUID> PointCloudList = RESOURCE_MANAGER.GetPointCloudIDList();
+	OtherResourceList.insert(OtherResourceList.end(), PointCloudList.begin(), PointCloudList.end());
+	std::vector<FEUUID> ParticleEffectList = RESOURCE_MANAGER.GetParticleEffectIDList();
+	OtherResourceList.insert(OtherResourceList.end(), ParticleEffectList.begin(), ParticleEffectList.end());
 	std::vector<FEUUID> NativeScriptModuleList = RESOURCE_MANAGER.GetNativeScriptModuleIDList();
 	OtherResourceList.insert(OtherResourceList.end(), NativeScriptModuleList.begin(), NativeScriptModuleList.end());
 	std::vector<FEUUID> SceneList = SCENE_MANAGER.GetSceneIDList();

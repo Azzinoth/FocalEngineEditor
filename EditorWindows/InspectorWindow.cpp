@@ -357,6 +357,11 @@ void FEEditorInspectorWindow::DisplayLightProperties(FEEntity* LightEntity) cons
 	RenderRowLabel("Type", LabelWidth);
 	ImGui::TextUnformatted(TypeName);
 
+	RenderRowLabel("Enabled", LabelWidth);
+	bool bLightEnabled = LightComponent.IsLightEnabled();
+	if (ImGui::Checkbox("##Enabled", &bLightEnabled))
+		LightComponent.SetLightEnabled(bLightEnabled);
+
 	RenderRowLabel("Color", LabelWidth);
 	glm::vec3 Color = LightComponent.GetColor();
 	ImGui::SetNextItemWidth(-FLT_MIN);

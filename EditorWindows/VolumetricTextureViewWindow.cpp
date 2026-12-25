@@ -124,26 +124,38 @@ void VolumetricTextureViewWindow::RenderInfoOverlay()
 	ImGui::SetNextItemWidth(-1.0f);
 	int CurrentFilter = static_cast<int>(Texture->GetFilterType());
 	if (ImGui::Combo("##Filtering", &CurrentFilter, FilterOptions, IM_ARRAYSIZE(FilterOptions)))
+	{
 		Texture->SetFilterType(static_cast<FE_TEXTURE_MINMAG_FILTER_TYPE>(CurrentFilter));
+		TextureViewWindow::MarkTextureAsModified(Texture);
+	}
 
 	const char* WrapOptions[] = { "Repeat", "Mirrored repeat", "Clamp to edge", "Clamp to border" };
 	RenderRowLabel("Wrap U", LabelWidth);
 	ImGui::SetNextItemWidth(-1.0f);
 	int CurrentWrapU = static_cast<int>(Texture->GetUWrapType());
 	if (ImGui::Combo("##WrapU", &CurrentWrapU, WrapOptions, IM_ARRAYSIZE(WrapOptions)))
+	{
 		Texture->SetUWrapType(static_cast<FE_TEXTURE_WRAP_TYPE>(CurrentWrapU));
+		TextureViewWindow::MarkTextureAsModified(Texture);
+	}
 
 	RenderRowLabel("Wrap V", LabelWidth);
 	ImGui::SetNextItemWidth(-1.0f);
 	int CurrentWrapV = static_cast<int>(Texture->GetVWrapType());
 	if (ImGui::Combo("##WrapV", &CurrentWrapV, WrapOptions, IM_ARRAYSIZE(WrapOptions)))
+	{
 		Texture->SetVWrapType(static_cast<FE_TEXTURE_WRAP_TYPE>(CurrentWrapV));
+		TextureViewWindow::MarkTextureAsModified(Texture);
+	}
 
 	RenderRowLabel("Wrap W", LabelWidth);
 	ImGui::SetNextItemWidth(-1.0f);
 	int CurrentWrapW = static_cast<int>(Texture->GetWWrapType());
 	if (ImGui::Combo("##WrapW", &CurrentWrapW, WrapOptions, IM_ARRAYSIZE(WrapOptions)))
+	{
 		Texture->SetWWrapType(static_cast<FE_TEXTURE_WRAP_TYPE>(CurrentWrapW));
+		TextureViewWindow::MarkTextureAsModified(Texture);
+	}
 
 	ImGui::Dummy(ImVec2(0.0f, 6.0f));
 	TextureViewWindow::RenderPanelTitle("Convert");

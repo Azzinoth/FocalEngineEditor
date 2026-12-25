@@ -331,6 +331,13 @@ void TextureViewWindow::RenderFactRow(const char* Label, const std::string& Valu
 		ImGui::SetTooltip("%s", (ToolTip.empty() ? Value : ToolTip).c_str());
 }
 
+void TextureViewWindow::MarkTextureAsModified(FETexture* Texture)
+{
+	Texture->SetDirtyFlag(true);
+	if (PROJECT_MANAGER.GetCurrent() != nullptr)
+		PROJECT_MANAGER.GetCurrent()->SetModified(true);
+}
+
 std::string TextureViewWindow::ReadableSize(size_t Bytes)
 {
 	const double KB = 1024.0;
@@ -636,6 +643,7 @@ void TextureViewWindow::RenderDetailsPanel(const ImVec2& PanelSize)
 		SourceTexture->SetFilterType(static_cast<FE_TEXTURE_MINMAG_FILTER_TYPE>(CurrentFilter));
 		if (DisplayTexture != nullptr)
 			DisplayTexture->SetFilterType(static_cast<FE_TEXTURE_MINMAG_FILTER_TYPE>(CurrentFilter));
+		MarkTextureAsModified(SourceTexture);
 	}
 
 	const char* WrapOptions[] = { "Repeat", "Mirrored repeat", "Clamp to edge", "Clamp to border" };
@@ -643,13 +651,19 @@ void TextureViewWindow::RenderDetailsPanel(const ImVec2& PanelSize)
 	ImGui::SetNextItemWidth(-1.0f);
 	int CurrentWrapU = static_cast<int>(SourceTexture->GetUWrapType());
 	if (ImGui::Combo("##WrapU", &CurrentWrapU, WrapOptions, IM_ARRAYSIZE(WrapOptions)))
+	{
 		SourceTexture->SetUWrapType(static_cast<FE_TEXTURE_WRAP_TYPE>(CurrentWrapU));
+		MarkTextureAsModified(SourceTexture);
+	}
 
 	RenderRowLabel("Wrap V", LabelWidth);
 	ImGui::SetNextItemWidth(-1.0f);
 	int CurrentWrapV = static_cast<int>(SourceTexture->GetVWrapType());
 	if (ImGui::Combo("##WrapV", &CurrentWrapV, WrapOptions, IM_ARRAYSIZE(WrapOptions)))
+	{
 		SourceTexture->SetVWrapType(static_cast<FE_TEXTURE_WRAP_TYPE>(CurrentWrapV));
+		MarkTextureAsModified(SourceTexture);
+	}
 
 	// 2D flipbook => 3D conversion is used rarely, so its group is closed at first.
 	ImGui::Dummy(ImVec2(0.0f, 6.0f));
