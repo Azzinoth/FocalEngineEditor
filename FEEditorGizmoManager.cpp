@@ -299,6 +299,7 @@ void GizmoManager::Update()
 		ToObject = glm::normalize(ToObject);
 
 		GizmoSceneData->ParentGizmoEntity->GetComponent<FETransformComponent>().SetPosition((CameraTransformComponent.GetPosition(FE_WORLD_SPACE) + ToObject * 0.15f));
+		GizmoSceneData->ParentGizmoEntity->GetComponent<FETransformComponent>().SetQuaternion(GetGizmoRotation(ObjectTransform, GizmoSceneData->GizmosState));
 		if (GizmoSceneData->GizmosState == TRANSFORM_GIZMOS)
 		{
 			// X Gizmos
@@ -408,7 +409,7 @@ bool GizmoManager::WasSelected(int Index, FEScene* Scene)
 	if (SelectedEntity == nullptr)
 		return false;
 
-	FETransformComponent& CurrentTransform = SelectedEntity->GetComponent<FETransformComponent>();
+	const bool bUniformScaling = GetTransformComponentOfSelectedObject(Scene).IsUniformScalingSet();
 
 	if (GizmoSceneData->GizmosState == TRANSFORM_GIZMOS && SelectedEntity->GetID() == GizmoSceneData->TransformationXGizmoEntity->GetID())
 	{
@@ -436,7 +437,7 @@ bool GizmoManager::WasSelected(int Index, FEScene* Scene)
 	}
 	else if (GizmoSceneData->GizmosState == SCALE_GIZMOS && SelectedEntity->GetID() == GizmoSceneData->ScaleXGizmoEntity->GetID())
 	{
-		if (SelectedEntity != nullptr && CurrentTransform.IsUniformScalingSet())
+		if (bUniformScaling)
 		{
 			GizmoSceneData->bScaleXGizmoActive = true;
 			GizmoSceneData->bScaleYGizmoActive = true;
@@ -447,7 +448,7 @@ bool GizmoManager::WasSelected(int Index, FEScene* Scene)
 	}
 	else if (GizmoSceneData->GizmosState == SCALE_GIZMOS && SelectedEntity->GetID() == GizmoSceneData->ScaleYGizmoEntity->GetID())
 	{
-		if (SelectedEntity != nullptr && CurrentTransform.IsUniformScalingSet())
+		if (bUniformScaling)
 		{
 			GizmoSceneData->bScaleXGizmoActive = true;
 			GizmoSceneData->bScaleYGizmoActive = true;
@@ -458,7 +459,7 @@ bool GizmoManager::WasSelected(int Index, FEScene* Scene)
 	}
 	else if (GizmoSceneData->GizmosState == SCALE_GIZMOS && SelectedEntity->GetID() == GizmoSceneData->ScaleZGizmoEntity->GetID())
 	{
-		if (SelectedEntity != nullptr && CurrentTransform.IsUniformScalingSet())
+		if (bUniformScaling)
 		{
 			GizmoSceneData->bScaleXGizmoActive = true;
 			GizmoSceneData->bScaleYGizmoActive = true;
@@ -485,6 +486,15 @@ bool GizmoManager::WasSelected(int Index, FEScene* Scene)
 	}
 
 	return true;
+}
+
+glm::quat GizmoManager::GetGizmoRotation(const FETransformComponent& ObjectTransform, const int GizmosState) const
+{
+	// Scale is always applied along the axes of the object.
+	if (CoordinateSpace == FE_WORLD_SPACE && GizmosState != SCALE_GIZMOS)
+		return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+
+	return glm::normalize(ObjectTransform.GetQuaternion(FE_WORLD_SPACE));
 }
 
 glm::vec3 GizmoManager::GetMousePositionDifferenceOnPlane(glm::vec3 PlaneNormal, FEScene* Scene)
@@ -605,6 +615,11 @@ void GizmoManager::MouseMoveTransformationGizmos(FEScene* Scene)
 															  CameraComponent.GetViewMatrix(), CameraComponent.GetProjectionMatrix(),
 															  ViewportPosition, ViewportSize);
 
+	const glm::quat GizmoRotation = GetGizmoRotation(ObjectTransform, GizmoSceneData->GizmosState);
+	const glm::vec3 AxisX = GizmoRotation * glm::vec3(1.0f, 0.0f, 0.0f);
+	const glm::vec3 AxisY = GizmoRotation * glm::vec3(0.0f, 1.0f, 0.0f);
+	const glm::vec3 AxisZ = GizmoRotation * glm::vec3(0.0f, 0.0f, 1.0f);
+
 	float MouseRayParametricIntersection = 0.0f;
 	float GizmoRayParametricIntersection = 0.0f;
 
@@ -616,60 +631,60 @@ void GizmoManager::MouseMoveTransformationGizmos(FEScene* Scene)
 	if (GizmoSceneData->bTransformationXGizmoActive)
 	{
 		GEOMETRY.RaysIntersection(CameraTransformComponent.GetPosition(FE_WORLD_SPACE), LastFrameMouseRay,
-								  glm::vec3(ObjectTransform.GetWorldMatrix() * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)), glm::vec3(1.0f, 0.0f, 0.0f),
+								  glm::vec3(ObjectTransform.GetWorldMatrix() * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)), AxisX,
 								  LastFrameMouseRayParametricIntersection, LastFrameGizmoRayParametricIntersection);
 
 		GEOMETRY.RaysIntersection(CameraTransformComponent.GetPosition(FE_WORLD_SPACE), MouseRay,
-								  glm::vec3(ObjectTransform.GetWorldMatrix() * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)), glm::vec3(1.0f, 0.0f, 0.0f),
+								  glm::vec3(ObjectTransform.GetWorldMatrix() * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)), AxisX,
 								  MouseRayParametricIntersection, GizmoRayParametricIntersection);
 
 		const float Difference = GizmoRayParametricIntersection - LastFrameGizmoRayParametricIntersection;
 		if (abs(Difference) > FLT_EPSILON)
 		{
 			bAppliedSomeChanges = true;
-			ObjectTransform.SetPosition(ObjectTransform.GetPosition(FE_WORLD_SPACE) + glm::vec3(Difference, 0.0f, 0.0f), FE_WORLD_SPACE);
+			ObjectTransform.SetPosition(ObjectTransform.GetPosition(FE_WORLD_SPACE) + AxisX * Difference, FE_WORLD_SPACE);
 		}
 	}
 
 	if (GizmoSceneData->bTransformationYGizmoActive)
 	{
 		GEOMETRY.RaysIntersection(CameraTransformComponent.GetPosition(FE_WORLD_SPACE), LastFrameMouseRay,
-								  glm::vec3(ObjectTransform.GetWorldMatrix() * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)), glm::vec3(0.0f, 1.0f, 0.0f),
+								  glm::vec3(ObjectTransform.GetWorldMatrix() * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)), AxisY,
 								  LastFrameMouseRayParametricIntersection, LastFrameGizmoRayParametricIntersection);
 
 		GEOMETRY.RaysIntersection(CameraTransformComponent.GetPosition(FE_WORLD_SPACE), MouseRay,
-								  glm::vec3(ObjectTransform.GetWorldMatrix() * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)), glm::vec3(0.0f, 1.0f, 0.0f),
+								  glm::vec3(ObjectTransform.GetWorldMatrix() * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)), AxisY,
 								  MouseRayParametricIntersection, GizmoRayParametricIntersection);
 
 		const float Difference = GizmoRayParametricIntersection - LastFrameGizmoRayParametricIntersection;
 		if (abs(Difference) > FLT_EPSILON)
 		{
 			bAppliedSomeChanges = true;
-			ObjectTransform.SetPosition(ObjectTransform.GetPosition(FE_WORLD_SPACE) + glm::vec3(0.0f, Difference, 0.0f), FE_WORLD_SPACE);
+			ObjectTransform.SetPosition(ObjectTransform.GetPosition(FE_WORLD_SPACE) + AxisY * Difference, FE_WORLD_SPACE);
 		}
 	}
 
 	if (GizmoSceneData->bTransformationZGizmoActive)
 	{
 		GEOMETRY.RaysIntersection(CameraTransformComponent.GetPosition(FE_WORLD_SPACE), LastFrameMouseRay,
-								  glm::vec3(ObjectTransform.GetWorldMatrix() * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)), glm::vec3(0.0f, 0.0f, 1.0f),
+								  glm::vec3(ObjectTransform.GetWorldMatrix() * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)), AxisZ,
 								  LastFrameMouseRayParametricIntersection, LastFrameGizmoRayParametricIntersection);
 
 		GEOMETRY.RaysIntersection(CameraTransformComponent.GetPosition(FE_WORLD_SPACE), MouseRay,
-								  glm::vec3(ObjectTransform.GetWorldMatrix() * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)), glm::vec3(0.0f, 0.0f, 1.0f),
+								  glm::vec3(ObjectTransform.GetWorldMatrix() * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)), AxisZ,
 								  MouseRayParametricIntersection, GizmoRayParametricIntersection);
 
 		const float Difference = GizmoRayParametricIntersection - LastFrameGizmoRayParametricIntersection;
 		if (abs(Difference) > FLT_EPSILON)
 		{
 			bAppliedSomeChanges = true;
-			ObjectTransform.SetPosition(ObjectTransform.GetPosition(FE_WORLD_SPACE) + glm::vec3(0.0f, 0.0f, Difference), FE_WORLD_SPACE);
+			ObjectTransform.SetPosition(ObjectTransform.GetPosition(FE_WORLD_SPACE) + AxisZ * Difference, FE_WORLD_SPACE);
 		}
 	}
 
 	if (GizmoSceneData->bTransformationXYGizmoActive)
 	{
-		const glm::vec3 Difference = GetMousePositionDifferenceOnPlane(glm::vec3(0.0f, 0.0f, 1.0f), Scene);
+		const glm::vec3 Difference = GetMousePositionDifferenceOnPlane(AxisZ, Scene);
 		if (!GEOMETRY.IsEpsilonEqual(Difference, glm::vec3(0.0f)))
 		{
 			bAppliedSomeChanges = true;
@@ -679,7 +694,7 @@ void GizmoManager::MouseMoveTransformationGizmos(FEScene* Scene)
 
 	if (GizmoSceneData->bTransformationYZGizmoActive)
 	{
-		const glm::vec3 Difference = GetMousePositionDifferenceOnPlane(glm::vec3(1.0f, 0.0f, 0.0f), Scene);
+		const glm::vec3 Difference = GetMousePositionDifferenceOnPlane(AxisX, Scene);
 		if (!GEOMETRY.IsEpsilonEqual(Difference, glm::vec3(0.0f)))
 		{
 			bAppliedSomeChanges = true;
@@ -689,7 +704,7 @@ void GizmoManager::MouseMoveTransformationGizmos(FEScene* Scene)
 
 	if (GizmoSceneData->bTransformationXZGizmoActive)
 	{
-		const glm::vec3 Difference = GetMousePositionDifferenceOnPlane(glm::vec3(0.0f, 1.0f, 0.0f), Scene);
+		const glm::vec3 Difference = GetMousePositionDifferenceOnPlane(AxisY, Scene);
 		if (!GEOMETRY.IsEpsilonEqual(Difference, glm::vec3(0.0f)))
 		{
 			bAppliedSomeChanges = true;
@@ -712,10 +727,11 @@ void GizmoManager::MouseMoveScaleGizmos(FEScene* Scene)
 
 	FECameraComponent& CameraComponent = CAMERA_SYSTEM.GetMainCamera(Scene)->GetComponent<FECameraComponent>();
 	FETransformComponent& ObjectTransform = GetTransformComponentOfSelectedObject(Scene);
+	const glm::quat GizmoRotation = GetGizmoRotation(ObjectTransform, GizmoSceneData->GizmosState);
 
 	if (GizmoSceneData->bScaleXGizmoActive && GizmoSceneData->bScaleYGizmoActive && GizmoSceneData->bScaleZGizmoActive)
 	{
-		const glm::vec3 Difference = GetMousePositionDifferenceOnPlane(-CameraComponent.GetForward(), Scene);
+		const glm::vec3 Difference = glm::inverse(GizmoRotation) * GetMousePositionDifferenceOnPlane(-CameraComponent.GetForward(), Scene);
 		float Magnitude = Difference.x + Difference.y + Difference.z;
 		
 		glm::vec3 EntityScale = ObjectTransform.GetScale();
@@ -733,7 +749,7 @@ void GizmoManager::MouseMoveScaleGizmos(FEScene* Scene)
 	{
 		if (GizmoSceneData->bScaleXGizmoActive)
 		{
-			const glm::vec3 Difference = GetMousePositionDifferenceOnPlane(glm::vec3(0.0f, 0.0f, 1.0f), Scene);
+			const glm::vec3 Difference = glm::inverse(GizmoRotation) * GetMousePositionDifferenceOnPlane(GizmoRotation * glm::vec3(0.0f, 0.0f, 1.0f), Scene);
 			glm::vec3 EntityScale = ObjectTransform.GetScale();
 			EntityScale.x += Difference.x;
 			ObjectTransform.SetScale(EntityScale);
@@ -741,7 +757,7 @@ void GizmoManager::MouseMoveScaleGizmos(FEScene* Scene)
 
 		if (GizmoSceneData->bScaleYGizmoActive)
 		{
-			const glm::vec3 Difference = GetMousePositionDifferenceOnPlane(glm::vec3(0.0f, 0.0f, 1.0f), Scene);
+			const glm::vec3 Difference = glm::inverse(GizmoRotation) * GetMousePositionDifferenceOnPlane(GizmoRotation * glm::vec3(0.0f, 0.0f, 1.0f), Scene);
 			glm::vec3 EntityScale = ObjectTransform.GetScale();
 			EntityScale.y += Difference.y;
 			ObjectTransform.SetScale(EntityScale);
@@ -749,7 +765,7 @@ void GizmoManager::MouseMoveScaleGizmos(FEScene* Scene)
 
 		if (GizmoSceneData->bScaleZGizmoActive)
 		{
-			const glm::vec3 Difference = GetMousePositionDifferenceOnPlane(glm::vec3(0.0f, 1.0f, 0.0f), Scene);
+			const glm::vec3 Difference = glm::inverse(GizmoRotation) * GetMousePositionDifferenceOnPlane(GizmoRotation * glm::vec3(0.0f, 1.0f, 0.0f), Scene);
 			glm::vec3 EntityScale = ObjectTransform.GetScale();
 			EntityScale.z += Difference.z;
 			ObjectTransform.SetScale(EntityScale);
@@ -791,6 +807,7 @@ void GizmoManager::MouseMoveRotateGizmos(FEScene* Scene)
 	if (GizmoSceneData->bRotateZGizmoActive)
 		AxisOfRotation = glm::vec3(0.0f, 0.0f, 1.0f);
 
+	AxisOfRotation = GetGizmoRotation(ObjectTransform, GizmoSceneData->GizmosState) * AxisOfRotation;
 	ObjectTransform.RotateAroundAxis(AxisOfRotation, Difference, FE_WORLD_SPACE);
 	ApplyChangesToSelectedObject(ObjectTransform, Scene);
 }

@@ -258,7 +258,7 @@ static bool RenderIconToggle(const char* ID, FETexture* Icon, const bool bSelect
 
 void FEEditorInspectorWindow::ShowTransformConfiguration(const std::string Name, FETransformComponent* Transform) const
 {
-	static bool bWorldSpace = false;
+	const bool bWorldSpace = GIZMO_MANAGER.CoordinateSpace == FE_WORLD_SPACE;
 
 	ImGui::PushID(Name.c_str());
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 6.0f));
@@ -269,13 +269,13 @@ void FEEditorInspectorWindow::ShowTransformConfiguration(const std::string Name,
 	ImGui::PopStyleColor();
 	ImGui::SameLine();
 	if (RenderSwitchButton("Local", !bWorldSpace, ImDrawFlags_RoundCornersLeft))
-		bWorldSpace = false;
+		GIZMO_MANAGER.CoordinateSpace = FE_LOCAL_SPACE;
 
 	ImGui::SameLine(0.0f, 0.0f);
 	if (RenderSwitchButton("World", bWorldSpace, ImDrawFlags_RoundCornersRight))
-		bWorldSpace = true;
+		GIZMO_MANAGER.CoordinateSpace = FE_WORLD_SPACE;
 
-	const FE_COORDINATE_SPACE_TYPE Space = bWorldSpace ? FE_WORLD_SPACE : FE_LOCAL_SPACE;
+	const FE_COORDINATE_SPACE_TYPE Space = GIZMO_MANAGER.CoordinateSpace;
 
 	glm::vec3 Position = Transform->GetPosition(Space);
 	if (RenderTransformRow("Position", Position, 0.1f, 0.0f, 0.0f) != -1)

@@ -1,5 +1,6 @@
 #include "ParticleEffectEditorWindow.h"
 #include "../FEEditor.h"
+#include "../SubSystems/FocalEngine/Core/FENoise.h"
 
 static const ImU32 OverlayColor = IM_COL32(0x16, 0x18, 0x1C, 235);
 static const float OverlayMargin = 14.0f;
@@ -158,6 +159,64 @@ static bool RenderVectorFields(const char* ID, glm::vec3& Value, const float Wid
 	return bChanged;
 }
 
+struct PictureListRow
+{
+	FETexture* Picture;
+	const char* Name;
+	const char* Effect;
+	const char* Use;
+	// nullptr if there is no formula.
+	const char* Formula;
+};
+
+// Returns index of the row that was clicked in this frame or -1.
+static int RenderPictureList(const char* ID, const std::vector<PictureListRow>& Rows, const int SelectedRowIndex)
+{
+	const float ListWidth = 470.0f;
+	const ImVec2 RowSize = ImVec2(ListWidth - 16.0f, 78.0f);
+	const ImVec2 PictureSize = ImVec2(124.0f, 70.0f);
+	const PictureListRow& SelectedRow = Rows[SelectedRowIndex];
+	const ImVec2 FieldMin = ImGui::GetCursorScreenPos();
+	const float FieldHeight = ImGui::GetFrameHeight();
+	int ClickedRowIndex = -1;
+
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 8.0f));
+	ImGui::SetNextWindowSizeConstraints(ImVec2(ListWidth, 0.0f), ImVec2(ListWidth, FLT_MAX));
+	if (ImGui::BeginCombo(ID, "", ImGuiComboFlags_HeightLargest))
+	{
+		ImDrawList* DrawList = ImGui::GetWindowDrawList();
+		for (int i = 0; i < static_cast<int>(Rows.size()); i++)
+		{
+			const PictureListRow& Row = Rows[i];
+			const ImVec2 Min = ImGui::GetCursorScreenPos();
+			ImGui::PushID(Row.Name);
+			if (ImGui::Selectable("##Row", i == SelectedRowIndex, 0, RowSize))
+				ClickedRowIndex = i;
+			ImGui::PopID();
+
+			const ImVec2 PictureMin = ImVec2(Min.x + 4.0f, Min.y + 4.0f);
+			DrawList->AddImageRounded(Row.Picture->GetTextureID(), PictureMin, ImVec2(PictureMin.x + PictureSize.x, PictureMin.y + PictureSize.y), ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), IM_COL32_WHITE, 3.0f);
+			const float TextX = PictureMin.x + PictureSize.x + 12.0f;
+			RenderTextAt(ImVec2(TextX, Min.y + 5.0f), FEEditorStyle::Text, Row.Name, SmallFontSize);
+			RenderTextAt(ImVec2(TextX, Min.y + 27.0f), FEEditorStyle::TextMuted, Row.Effect, TinyFontSize);
+			RenderTextAt(ImVec2(TextX, Min.y + 43.0f), FEEditorStyle::TextDisabled, Row.Use, TinyFontSize);
+			if (Row.Formula != nullptr)
+				RenderTextAt(ImVec2(TextX, Min.y + 59.0f), FEEditorStyle::Accent, Row.Formula, TinyFontSize);
+		}
+
+		ImGui::EndCombo();
+	}
+
+	ImGui::PopStyleVar();
+
+	const float PictureHeight = FieldHeight - 6.0f;
+	const float PictureWidth = floorf(PictureHeight * PictureSize.x / PictureSize.y);
+	const ImVec2 PictureMin = ImVec2(FieldMin.x + 3.0f, FieldMin.y + 3.0f);
+	ImGui::GetWindowDrawList()->AddImageRounded(SelectedRow.Picture->GetTextureID(), PictureMin, ImVec2(PictureMin.x + PictureWidth, PictureMin.y + PictureHeight), ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), IM_COL32_WHITE, 2.0f);
+	RenderTextAt(ImVec2(PictureMin.x + PictureWidth + 8.0f, FieldMin.y + (FieldHeight - SmallFontSize) / 2.0f), FEEditorStyle::Text, SelectedRow.Name, SmallFontSize);
+	return ClickedRowIndex;
+}
+
 struct BlendModeOfParticles
 {
 	FEBlendMode Mode;
@@ -240,47 +299,133 @@ static FETexture* GetBlendModePicture(const FEBlendMode Mode)
 
 static bool RenderBlendModeList(FEBlendMode& BlendMode)
 {
-	const float ListWidth = 470.0f;
-	const ImVec2 RowSize = ImVec2(ListWidth - 16.0f, 78.0f);
-	const ImVec2 PictureSize = ImVec2(124.0f, 70.0f);
-	const BlendModeOfParticles& SelectedBlendMode = GetBlendModeOfParticles(BlendMode);
+	std::vector<PictureListRow> Rows;
+	for (const BlendModeOfParticles& CurrentBlendMode : BlendModesOfParticles)
+		Rows.push_back({ GetBlendModePicture(CurrentBlendMode.Mode), CurrentBlendMode.Name, CurrentBlendMode.Effect, CurrentBlendMode.Use, CurrentBlendMode.Formula });
+
 	const FEBlendMode PreviousBlendMode = BlendMode;
-	const ImVec2 FieldMin = ImGui::GetCursorScreenPos();
-	const float FieldHeight = ImGui::GetFrameHeight();
+	const int SelectedRow = static_cast<int>(&GetBlendModeOfParticles(BlendMode) - BlendModesOfParticles);
+	const int ClickedRow = RenderPictureList("##BlendMode", Rows, SelectedRow);
+	if (ClickedRow != -1)
+		BlendMode = BlendModesOfParticles[ClickedRow].Mode;
 
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 8.0f));
-	ImGui::SetNextWindowSizeConstraints(ImVec2(ListWidth, 0.0f), ImVec2(ListWidth, FLT_MAX));
-	if (ImGui::BeginCombo("##BlendMode", "", ImGuiComboFlags_HeightLargest))
+	return BlendMode != PreviousBlendMode;
+}
+
+struct NoiseTypeOfParticles
+{
+	FEParticleNoiseType Type;
+	const char* Name;
+	const char* Effect;
+	const char* Use;
+};
+
+static const NoiseTypeOfParticles NoiseTypesOfParticles[] = {
+	{ FEParticleNoiseType::Swirl, "Swirl", "Smooth round swirls, particles stay spread.", "Smoke, magic, embers." },
+	{ FEParticleNoiseType::FlatSwirl, "Flat swirl", "Swirls only sideways, never up or down.", "Snow, leaves, ground fog." },
+	{ FEParticleNoiseType::Drift, "Drift", "Wide soft pushes, particles form streams.", "Dust, sand, mist." },
+	{ FEParticleNoiseType::Jitter, "Jitter", "Each particle shakes on its own.", "Insects, fireflies, sparks." }
+};
+
+// Paths of particles that are moved by the noise.
+static FETexture* GetNoiseTypePicture(const FEParticleNoiseType Type)
+{
+	static std::unordered_map<FEParticleNoiseType, FETexture*> Pictures;
+	if (Pictures.find(Type) != Pictures.end())
+		return Pictures[Type];
+
+	const int Width = 248;
+	const int Height = 140;
+	const float PixelsPerMeter = 50.0f;
+	const int PathsInRow = 16;
+	const int PathCount = PathsInRow * 9;
+	const int PointsInPath = 100;
+	const float DistanceBetweenPoints = 0.01f;
+	const float DirectionChangesOfJitter = 5.0f;
+	// Flat swirls are visible only from above, so they are shown from there and at an angle.
+	const float HeightOfFlatView = Type == FEParticleNoiseType::FlatSwirl ? 0.45f : 1.0f;
+
+	std::vector<float> Brightness(static_cast<size_t>(Width) * Height, 0.0f);
+	for (int PathIndex = 0; PathIndex < PathCount; PathIndex++)
 	{
-		ImDrawList* DrawList = ImGui::GetWindowDrawList();
-		for (const BlendModeOfParticles& CurrentBlendMode : BlendModesOfParticles)
+		const float StartX = (PathIndex % PathsInRow + FERandom::GetRandomNumberFromSeed(PathIndex, 0)) * Width / PathsInRow;
+		const float StartY = (PathIndex / PathsInRow + FERandom::GetRandomNumberFromSeed(PathIndex, 1)) * Height * PathsInRow / PathCount;
+		glm::vec2 PositionInPicture = glm::vec2(StartX, StartY / HeightOfFlatView) / PixelsPerMeter;
+		for (int PointIndex = 0; PointIndex < PointsInPath; PointIndex++)
 		{
-			const ImVec2 Min = ImGui::GetCursorScreenPos();
-			ImGui::PushID(CurrentBlendMode.Name);
-			if (ImGui::Selectable("##BlendMode", &CurrentBlendMode == &SelectedBlendMode, 0, RowSize))
-				BlendMode = CurrentBlendMode.Mode;
-			ImGui::PopID();
+			const float PartOfPath = static_cast<float>(PointIndex + 1) / PointsInPath;
+			switch (Type)
+			{
+				case FEParticleNoiseType::FlatSwirl:
+				{
+					const glm::vec3 Noise = FENoise::GetHorizontalCurlNoise(glm::vec3(PositionInPicture.x, 0.3f, PositionInPicture.y));
+					PositionInPicture += glm::vec2(Noise.x, Noise.z) * DistanceBetweenPoints;
+					break;
+				}
 
-			const ImVec2 PictureMin = ImVec2(Min.x + 4.0f, Min.y + 4.0f);
-			DrawList->AddImageRounded(GetBlendModePicture(CurrentBlendMode.Mode)->GetTextureID(), PictureMin, ImVec2(PictureMin.x + PictureSize.x, PictureMin.y + PictureSize.y), ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), IM_COL32_WHITE, 3.0f);
-			const float TextX = PictureMin.x + PictureSize.x + 12.0f;
-			RenderTextAt(ImVec2(TextX, Min.y + 5.0f), FEEditorStyle::Text, CurrentBlendMode.Name, SmallFontSize);
-			RenderTextAt(ImVec2(TextX, Min.y + 27.0f), FEEditorStyle::TextMuted, CurrentBlendMode.Effect, TinyFontSize);
-			RenderTextAt(ImVec2(TextX, Min.y + 43.0f), FEEditorStyle::TextDisabled, CurrentBlendMode.Use, TinyFontSize);
-			RenderTextAt(ImVec2(TextX, Min.y + 59.0f), FEEditorStyle::Accent, CurrentBlendMode.Formula, TinyFontSize);
+				case FEParticleNoiseType::Drift:
+					PositionInPicture += glm::vec2(FENoise::GetVectorNoise(glm::vec3(PositionInPicture, 0.3f))) * DistanceBetweenPoints;
+					break;
+
+				case FEParticleNoiseType::Jitter:
+					PositionInPicture += glm::vec2(FENoise::GetVectorNoiseOverTime(PathIndex, PartOfPath * DirectionChangesOfJitter)) * DistanceBetweenPoints;
+					break;
+
+				default:
+					PositionInPicture += glm::vec2(FENoise::GetCurlNoise(glm::vec3(PositionInPicture, 0.3f))) * DistanceBetweenPoints;
+			}
+
+			// Path becomes brighter to its end, where the particle is.
+			const bool bEndOfPath = PointIndex == PointsInPath - 1;
+			const float PointRadius = bEndOfPath ? 2.6f : 1.6f;
+			const float PointBrightness = bEndOfPath ? 1.0f : PartOfPath * PartOfPath * 0.8f;
+			const glm::vec2 Pixel = PositionInPicture * PixelsPerMeter * glm::vec2(1.0f, HeightOfFlatView);
+			for (int y = std::max(0, static_cast<int>(Pixel.y - PointRadius)); y <= std::min(Height - 1, static_cast<int>(Pixel.y + PointRadius) + 1); y++)
+			{
+				for (int x = std::max(0, static_cast<int>(Pixel.x - PointRadius)); x <= std::min(Width - 1, static_cast<int>(Pixel.x + PointRadius) + 1); x++)
+				{
+					const float PartOfPixelInPoint = glm::clamp(PointRadius - glm::distance(Pixel, glm::vec2(x, y)), 0.0f, 1.0f);
+					float& PixelBrightness = Brightness[static_cast<size_t>(y) * Width + x];
+					PixelBrightness = std::max(PixelBrightness, PartOfPixelInPoint * PointBrightness);
+				}
+			}
 		}
-
-		ImGui::EndCombo();
 	}
 
-	ImGui::PopStyleVar();
+	const ImVec4 BackgroundColor = FEEditorStyle::ToVec4(FEEditorStyle::Background);
+	const ImVec4 PathColor = FEEditorStyle::ToVec4(FEEditorStyle::TypeParticleEffect);
+	std::vector<unsigned char> Pixels(Brightness.size() * 4, 255);
+	for (size_t i = 0; i < Brightness.size(); i++)
+	{
+		const glm::vec3 Color = glm::mix(glm::vec3(BackgroundColor.x, BackgroundColor.y, BackgroundColor.z), glm::vec3(PathColor.x, PathColor.y, PathColor.z), Brightness[i]);
+		for (int j = 0; j < 3; j++)
+			Pixels[i * 4 + j] = static_cast<unsigned char>(Color[j] * 255.0f);
+	}
 
-	const float PictureHeight = FieldHeight - 6.0f;
-	const float PictureWidth = floorf(PictureHeight * PictureSize.x / PictureSize.y);
-	const ImVec2 PictureMin = ImVec2(FieldMin.x + 3.0f, FieldMin.y + 3.0f);
-	ImGui::GetWindowDrawList()->AddImageRounded(GetBlendModePicture(SelectedBlendMode.Mode)->GetTextureID(), PictureMin, ImVec2(PictureMin.x + PictureWidth, PictureMin.y + PictureHeight), ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), IM_COL32_WHITE, 2.0f);
-	RenderTextAt(ImVec2(PictureMin.x + PictureWidth + 8.0f, FieldMin.y + (FieldHeight - SmallFontSize) / 2.0f), FEEditorStyle::Text, SelectedBlendMode.Name, SmallFontSize);
-	return BlendMode != PreviousBlendMode;
+	FETexture* Picture = RESOURCE_MANAGER.RawDataToFETexture(Pixels.data(), Width, Height, GL_RGBA8);
+	RESOURCE_MANAGER.SetTag(Picture, EDITOR_RESOURCE_TAG);
+	Pictures[Type] = Picture;
+	return Picture;
+}
+
+static bool RenderNoiseTypeList(FEParticleNoiseType& NoiseType)
+{
+	std::vector<PictureListRow> Rows;
+	int SelectedRow = 0;
+	for (const NoiseTypeOfParticles& CurrentNoiseType : NoiseTypesOfParticles)
+	{
+		if (CurrentNoiseType.Type == NoiseType)
+			SelectedRow = static_cast<int>(Rows.size());
+
+		Rows.push_back({ GetNoiseTypePicture(CurrentNoiseType.Type), CurrentNoiseType.Name, CurrentNoiseType.Effect, CurrentNoiseType.Use, nullptr });
+	}
+
+	const FEParticleNoiseType PreviousNoiseType = NoiseType;
+	const int ClickedRow = RenderPictureList("##NoiseType", Rows, SelectedRow);
+	if (ClickedRow != -1)
+		NoiseType = NoiseTypesOfParticles[ClickedRow].Type;
+
+	return NoiseType != PreviousNoiseType;
 }
 
 static bool RenderFlipbookGridFields(int& Columns, int& Rows, const float Width)
@@ -969,22 +1114,39 @@ bool ParticleEffectEditorWindow::RenderEmitterValues(FEParticleEmitter* Emitter,
 		RenderValueLabel("Noise", FieldsX);
 		ImGui::SetNextItemWidth(FieldsWidth);
 		bChanged |= ImGui::DragFloat("##NoiseStrength", &Emitter->NoiseStrength, 0.02f, 0.0f, 1000.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-		ShowToolTipWithPadding("Acceleration that makes particles swirl, each place has its own direction. Use it together with drag, without drag particles become faster and faster.");
+		ShowToolTipWithPadding("Random acceleration of the particles, its type decides how they move. Use it together with drag, without drag particles become faster and faster.");
 		if (Emitter->NoiseStrength == 0.0f)
 		{
 			RenderOffTextInLastField();
 		}
 		else
 		{
+			RenderValueLabel("Noise type", FieldsX);
+			ImGui::SetNextItemWidth(FieldsWidth);
+			bChanged |= RenderNoiseTypeList(Emitter->NoiseType);
+
+			const bool bJitter = Emitter->NoiseType == FEParticleNoiseType::Jitter;
+			if (!bJitter)
+			{
+				RenderValueLabel("Octaves", FieldsX);
+				ImGui::SetNextItemWidth(FieldsWidth);
+				bChanged |= ImGui::DragInt("##NoiseOctaves", &Emitter->NoiseOctaves, 0.05f, 1, 4, "%d", ImGuiSliderFlags_AlwaysClamp);
+				ShowToolTipWithPadding("Each next octave adds swirls of half the size with the same strength, so the movement becomes rougher. Two octaves take two times more time to calculate.");
+			}
+
 			RenderValueLabel("Frequency", FieldsX);
 			ImGui::SetNextItemWidth(FieldsWidth);
-			bChanged |= ImGui::DragFloat("##NoiseFrequency", &Emitter->NoiseFrequency, 0.01f, 0.0f, 100.0f, "%.2f per meter", ImGuiSliderFlags_AlwaysClamp);
-			ShowToolTipWithPadding("How many swirls of noise fit in one meter. A small value moves neighbours together in wide waves, with a big one each particle goes its own way.");
+			bChanged |= ImGui::DragFloat("##NoiseFrequency", &Emitter->NoiseFrequency, 0.01f, 0.0f, 100.0f, bJitter ? "%.2f per second" : "%.2f per meter", ImGuiSliderFlags_AlwaysClamp);
+			ShowToolTipWithPadding(bJitter ? "How many times per second a particle changes its direction. Fast shaking needs a much bigger noise strength to be visible."
+										   : "How many times the noise changes its direction in one meter. A small value moves neighbours together in wide waves, with a big one each particle goes its own way.");
 
-			RenderValueLabel("Scroll speed", FieldsX);
-			ImGui::SetNextItemWidth(FieldsWidth);
-			bChanged |= ImGui::DragFloat("##NoiseScrollSpeed", &Emitter->NoiseScrollSpeed, 0.01f, 0.0f, 100.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-			ShowToolTipWithPadding("How fast the noise changes with time. With 0 particles that start at the same place always follow the same path.");
+			if (!bJitter)
+			{
+				RenderValueLabel("Scroll speed", FieldsX);
+				ImGui::SetNextItemWidth(FieldsWidth);
+				bChanged |= ImGui::DragFloat("##NoiseScrollSpeed", &Emitter->NoiseScrollSpeed, 0.01f, 0.0f, 100.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+				ShowToolTipWithPadding("How fast the noise changes with time. With 0 particles that start at the same place always follow the same path.");
+			}
 		}
 	}
 
@@ -1238,6 +1400,21 @@ bool ParticleEffectEditorWindow::RenderRenderingValues(FEParticleEmitter* Emitte
 	ShowToolTipWithPadding("Particles are drawn as streaks along their direction of movement, longer by the distance they fly in this time. Good for sparks and rain. Rotation and spin are not used then.");
 	if (Emitter->StretchBySpeed == 0.0f)
 		RenderOffTextInLastField();
+
+	// Stretched particles always face the camera.
+	ImGui::BeginDisabled(Emitter->StretchBySpeed > 0.0f);
+	RenderValueLabel("Face camera", FieldsX);
+	bChanged |= ImGui::Checkbox("##FaceCamera", &Emitter->bFaceCamera);
+	ShowToolTipWithPadding("Pictures of particles turn to the camera, good for smoke, fire and sparks. Without it they keep one direction, like a portal in a doorway or a ring on the floor.");
+	if (!Emitter->bFaceCamera)
+	{
+		RenderValueLabel("Facing", FieldsX);
+		ImGui::BeginGroup();
+		bChanged |= RenderVectorFields("FacingDirection", Emitter->FacingDirection, FieldsWidth, 0.01f);
+		ImGui::EndGroup();
+		ShowToolTipWithPadding("Direction in which the pictures look, relative to the entity. With 0, 0, 1 they stand upright, with 0, 1, 0 they lie on the floor.");
+	}
+	ImGui::EndDisabled();
 
 	return bChanged;
 }

@@ -75,6 +75,7 @@ public:
 	SINGLETON_PUBLIC_PART(GizmoManager)
 
 	float GizmosScale = 0.00175f;
+	FE_COORDINATE_SPACE_TYPE CoordinateSpace = FE_LOCAL_SPACE;
 
 	glm::vec3 RotateXStandardRotation = glm::vec3(0.0f, 0.0f, -90.0f);
 	glm::vec3 RotateYStandardRotation = glm::vec3(0.0f);
@@ -110,6 +111,7 @@ private:
 	FEGameModel* RotateYGizmoGM = nullptr;
 	FEGameModel* RotateZGizmoGM = nullptr;
 
+	glm::quat GetGizmoRotation(const FETransformComponent& ObjectTransform, int GizmosState) const;
 	glm::vec3 GetMousePositionDifferenceOnPlane(glm::vec3 PlaneNormal, FEScene* Scene);
 	glm::vec3 GetMousePositionDifferenceOnPlane(glm::vec3 PlaneNormal, glm::vec3& LastMousePointOnPlane, FEScene* Scene);
 
