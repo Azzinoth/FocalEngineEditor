@@ -623,16 +623,17 @@ void FEEditorInspectorWindow::DisplayCameraProperties(FEEntity* CameraEntity) co
 
 		RenderRowLabel("Clip planes", LabelWidth);
 		const float PlaneFieldWidth = floorf((ImGui::GetContentRegionAvail().x - FieldSpacing) / 2.0f);
+		const float LargestNearToFarRatio = 0.99f;
 		float NearPlane = CameraComponent.GetNearPlane();
 		ImGui::SetNextItemWidth(PlaneFieldWidth);
 		if (ImGui::DragFloat("##NearPlane", &NearPlane, 0.1f, 0.01f, 1000.0f, "Near %.2f"))
-			CameraComponent.SetNearPlane(NearPlane);
+			CameraComponent.SetNearPlane(std::min(NearPlane, CameraComponent.GetFarPlane() * LargestNearToFarRatio));
 
 		ImGui::SameLine(0.0f, FieldSpacing);
 		float FarPlane = CameraComponent.GetFarPlane();
 		ImGui::SetNextItemWidth(PlaneFieldWidth);
 		if (ImGui::DragFloat("##FarPlane", &FarPlane, 0.1f, 0.01f, 10000.0f, "Far %.1f"))
-			CameraComponent.SetFarPlane(FarPlane);
+			CameraComponent.SetFarPlane(std::max(FarPlane, CameraComponent.GetNearPlane() / LargestNearToFarRatio));
 
 		// Camera Preview
 		const int PreviewWidth = 452;
