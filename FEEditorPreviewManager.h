@@ -79,6 +79,9 @@ private:
 	void CreateTexture3DPreview(const FEUUID& TextureID);
 	FETexture* GetTexture3DPreview(const FEUUID& TextureID);
 
+	void CreateCubeTexturePreview(const FEUUID& TextureID);
+	FETexture* GetCubeTexturePreview(const FEUUID& TextureID);
+
 	FETexture* GetPreview(FEObject* Object);
 	FETexture* GetPreview(const FEUUID& ObjectID);
 

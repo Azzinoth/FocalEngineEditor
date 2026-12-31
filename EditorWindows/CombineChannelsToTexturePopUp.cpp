@@ -125,7 +125,11 @@ void CombineChannelsToTexturePopUp::DiscardResult()
 
 bool CombineChannelsToTexturePopUp::DragAndDropNodeAreaTargetCallback(FEObject* Object, void** CallbackInfo)
 {
-	FEEditorTextureSourceNode* NewNode = new FEEditorTextureSourceNode(RESOURCE_MANAGER.GetTexture(Object->GetID()));
+	FETexture* Texture = RESOURCE_MANAGER.GetTexture(Object->GetID());
+	if (Texture == nullptr || Texture->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_CUBE)
+		return false;
+
+	FEEditorTextureSourceNode* NewNode = new FEEditorTextureSourceNode(Texture);
 	
 	ImVec2 PositionOnCanvas;
 	PositionOnCanvas.x = ImGui::GetMousePos().x - (WindowPosition.x + NodeGridRelativePosition.x) - NewNode->GetSize().x / 2.0f;

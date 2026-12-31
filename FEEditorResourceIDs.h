@@ -16,5 +16,6 @@ namespace FocalEngine
 		inline constexpr FEUUID PixelAccurateInstancedSelectionShader = FEUUID::from_string("a009f2e9-39a0-5582-ba05-b79b55865210").value();
 		inline constexpr FEUUID EditorGridShader = FEUUID::from_string("a8e041bb-d681-54a5-912d-84cb889feba0").value();
 		inline constexpr FEUUID SceneIconShader = FEUUID::from_string("422400c9-d2e1-5a26-b571-1722e5829e40").value();
+		inline constexpr FEUUID CubeTextureViewShader = FEUUID::from_string("9fe10a8b-a6a8-5c44-80d2-361e1b64da1d").value();
 	}
 }

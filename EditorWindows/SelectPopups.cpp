@@ -189,7 +189,11 @@ void SelectFEObjectPopUp::Show(const FE_OBJECT_TYPE Type, void(*CallBack)(std::v
 		}
 
 		if (CurrentType == FE_TEXTURE)
+		{
+			// Materials and other users of this list can not use cube textures.
+			std::erase_if(TemporaryList, [](const FEUUID& TextureID) { return RESOURCE_MANAGER.GetTexture(TextureID)->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_CUBE; });
 			TemporaryList.insert(TemporaryList.begin(), RESOURCE_MANAGER.NoTexture->GetID());
+		}
 
 		if (CurrentType == FE_MATERIAL)
 			TemporaryList.insert(TemporaryList.begin(), FEEngineResourceIDs::SolidColorMaterial);
@@ -344,7 +348,12 @@ void SelectFEObjectPopUp::Render()
 
 			const ImVec2 PreviewMin = ImVec2(Min.x + TilePadding, Min.y + TilePadding);
 			const ImVec2 PreviewMax = ImVec2(PreviewMin.x + PreviewSize, PreviewMin.y + PreviewSize);
-			DrawList->AddImageRounded(PREVIEW_MANAGER.GetPreview(Object)->GetTextureID(), PreviewMin, PreviewMax, ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f), IM_COL32_WHITE, 4.0f);
+			FETexture* Preview = PREVIEW_MANAGER.GetPreview(Object);
+			// Previews are rendered by the engine and are upside down, 2D texture is its own preview and is not.
+			const bool bRenderedPreview = Preview != Object;
+			const ImVec2 UV0 = ImVec2(0.0f, bRenderedPreview ? 1.0f : 0.0f);
+			const ImVec2 UV1 = ImVec2(1.0f, bRenderedPreview ? 0.0f : 1.0f);
+			DrawList->AddImageRounded(Preview->GetTextureID(), PreviewMin, PreviewMax, UV0, UV1, IM_COL32_WHITE, 4.0f);
 			if (bSelected)
 				DrawList->AddRect(PreviewMin, PreviewMax, FEEditorStyle::Accent, 4.0f, 2.0f);
 

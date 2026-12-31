@@ -1,6 +1,7 @@
 #include "FEEditorPreviewManager.h"
 #include "FEEditorResourceIDs.h"
 #include "FEEditor.h"
+#include "FEEditorCubeTextureRenderer.h"
 using namespace FocalEngine;
 
 FEEditorPreviewManager::FEEditorPreviewManager() {}
@@ -598,6 +599,32 @@ FETexture* FEEditorPreviewManager::GetTexture3DPreview(const FEUUID& TextureID)
 	return GetCachedPreview(TextureID, [&]() { CreateTexture3DPreview(TextureID); });
 }
 
+void FEEditorPreviewManager::CreateCubeTexturePreview(const FEUUID& TextureID)
+{
+	FETexture* Texture = RESOURCE_MANAGER.GetTexture(TextureID);
+	if (Texture == nullptr || Texture->GetType() != FE_TEXTURE_TYPE::FE_TEXTURE_CUBE)
+		return;
+
+	FECubeTextureViewSettings Settings;
+	Settings.Type = FECubeTextureViewType::MirrorBall;
+	// Center of the ball reflects what is behind the camera, so camera that looks at +Z shows the front side, -Z.
+	Settings.Yaw = glm::pi<float>();
+
+	FEFramebuffer* Picture = FEEditorCubeTextureRenderer::CreatePicture(256, 256);
+	CUBE_TEXTURE_RENDERER.Render(Texture, Settings, Picture);
+	StorePreview(TextureID, Picture->GetColorAttachment());
+	delete Picture;
+}
+
+FETexture* FEEditorPreviewManager::GetCubeTexturePreview(const FEUUID& TextureID)
+{
+	FETexture* Texture = RESOURCE_MANAGER.GetTexture(TextureID);
+	if (Texture == nullptr || Texture->GetType() != FE_TEXTURE_TYPE::FE_TEXTURE_CUBE)
+		return RESOURCE_MANAGER.NoTexture;
+
+	return GetCachedPreview(TextureID, [&]() { CreateCubeTexturePreview(TextureID); });
+}
+
 FETexture* FEEditorPreviewManager::GetPreview(FEObject* Object)
 {
 	switch (Object->GetType())
@@ -607,6 +634,9 @@ FETexture* FEEditorPreviewManager::GetPreview(FEObject* Object)
 			FETexture* Texture = reinterpret_cast<FETexture*>(Object);
 			if (Texture->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_3D)
 				return GetTexture3DPreview(Object->GetID());
+
+			if (Texture->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_CUBE)
+				return GetCubeTexturePreview(Object->GetID());
 
 			return Texture;
 		}

@@ -1,4 +1,5 @@
 #include "TextureViewWindow.h"
+#include "CubeTextureViewWindow.h"
 #include "../SubSystems/ProjectManagement/FEProjectManager.h"
 
 namespace
@@ -360,38 +361,10 @@ std::string TextureViewWindow::ReadableSize(size_t Bytes)
 	return std::string(Buffer);
 }
 
-size_t TextureViewWindow::EstimateBytesPerPixel(GLint InternalFormat)
+void TextureViewWindow::RenderChannelButtons(const std::vector<ChannelButton>& Channels)
 {
-	switch (InternalFormat)
-	{
-		case GL_RED: return 1;
-		case GL_R16: return 2;
-		case GL_RG16F: return 4;
-		case GL_RGB: return 3;
-		case GL_RGBA: return 4;
-		case GL_RGBA16F: return 8;
-		case GL_COMPRESSED_RGBA_S3TC_DXT1_EXT: return 1;
-		case GL_COMPRESSED_RGBA_S3TC_DXT5_EXT: return 1;
-		case GL_DEPTH_COMPONENT32: return 4;
-		case GL_DEPTH24_STENCIL8: return 4;
-		default: return 4;
-	}
-}
-
-void TextureViewWindow::RenderToolbar()
-{
-	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 6.0f));
 	const float ToolHeight = ImGui::GetFrameHeight();
-
-	// Channels are one group of joined buttons.
-	struct ChannelToggle
-	{
-		const char* Name;
-		bool* bShown;
-		ImU32 Color;
-	};
-	const ChannelToggle Channels[] = { { "R", &bShowRed, FEEditorStyle::AxisX }, { "G", &bShowGreen, FEEditorStyle::AxisY }, { "B", &bShowBlue, FEEditorStyle::AxisZ }, { "A", &bShowAlpha, IM_COL32(0xC8, 0xCB, 0xD0, 255) } };
-	const int ChannelCount = 4;
+	const int ChannelCount = static_cast<int>(Channels.size());
 	const float ChannelWidth = 34.0f;
 	ImDrawList* DrawList = ImGui::GetWindowDrawList();
 	const ImVec2 ChannelsMin = ImGui::GetCursorScreenPos();
@@ -422,6 +395,15 @@ void TextureViewWindow::RenderToolbar()
 		ImGui::SameLine(0.0f, 0.0f);
 	}
 	DrawList->AddRect(ChannelsMin, ImVec2(ChannelsMin.x + ChannelWidth * ChannelCount, ChannelsMin.y + ToolHeight), FEEditorStyle::ButtonBorder, 4.0f);
+}
+
+void TextureViewWindow::RenderToolbar()
+{
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 6.0f));
+	const float ToolHeight = ImGui::GetFrameHeight();
+
+	// Channels are one group of joined buttons.
+	RenderChannelButtons({ { "R", &bShowRed, FEEditorStyle::AxisX }, { "G", &bShowGreen, FEEditorStyle::AxisY }, { "B", &bShowBlue, FEEditorStyle::AxisZ }, { "A", &bShowAlpha, IM_COL32(0xC8, 0xCB, 0xD0, 255) } });
 
 	ImGui::SameLine(0.0f, 20.0f);
 	if (ImGui::Button("-", ImVec2(ToolHeight, ToolHeight)))
@@ -558,7 +540,7 @@ void TextureViewWindow::RenderImageCanvas(const ImVec2& CanvasSize)
 	ResetMapping.Mapping[3] = GL_ALPHA;
 
 	DrawList->AddCallback(ApplyChannelMappingCallback, &SetMapping, sizeof(ChannelMappingData));
-	DrawList->AddImage(static_cast<ImTextureID>(TextureID), ImageMin, ImageMax, ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
+	DrawList->AddImage(static_cast<ImTextureID>(TextureID), ImageMin, ImageMax);
 	DrawList->AddCallback(ApplyChannelMappingCallback, &ResetMapping, sizeof(ChannelMappingData));
 
 	ImGui::InvisibleButton("##CanvasInteract", InnerSize);
@@ -610,7 +592,6 @@ void TextureViewWindow::RenderDetailsPanel(const ImVec2& PanelSize)
 	const int Width = SourceTexture->GetWidth();
 	const int Height = SourceTexture->GetHeight();
 	const GLint InternalFormat = SourceTexture->GetInternalFormat();
-	const size_t ResourceSizeBytes = static_cast<size_t>(Width) * static_cast<size_t>(Height) * EstimateBytesPerPixel(InternalFormat);
 	const std::string ID = UNIQUE_ID.ToString(SourceTexture->GetID());
 
 	RenderPanelTitle("Texture");
@@ -621,7 +602,7 @@ void TextureViewWindow::RenderDetailsPanel(const ImVec2& PanelSize)
 
 	RenderFactRow("Size", GetNumberWithSeparators(Width) + " x " + GetNumberWithSeparators(Height), LabelWidth);
 	RenderFactRow("Format", GetFormatName(InternalFormat), LabelWidth, FETexture::TextureInternalFormatToString(InternalFormat));
-	RenderFactRow("In memory", ReadableSize(ResourceSizeBytes), LabelWidth);
+	RenderFactRow("In memory", ReadableSize(SourceTexture->GetMemorySize()), LabelWidth, "All mipmaps are counted");
 	if (bUsesDisplayRange)
 	{
 		char RangeBuffer[64];
@@ -755,6 +736,45 @@ void TextureViewWindow::RenderDetailsPanel(const ImVec2& PanelSize)
 		}
 	}
 
+	ImGui::PushStyleColor(ImGuiCol_Header, IM_COL32(0, 0, 0, 0));
+	ImGui::PushStyleColor(ImGuiCol_Text, FEEditorStyle::Accent);
+	const bool bConvertToCubeGroupOpen = ImGui::TreeNodeEx("Convert to cube texture###ConvertToCubeGroup", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen);
+	ImGui::PopStyleColor(2);
+	if (bConvertToCubeGroupOpen)
+	{
+		ImGui::PushFont(nullptr, SmallFontSize);
+		ImGui::PushStyleColor(ImGuiCol_Text, FEEditorStyle::TextMuted);
+		ImGui::TextWrapped("Takes a panorama (2:1), six sides in a row (6:1) or an unfolded cross (4:3) and builds a cube texture from it.");
+		ImGui::PopStyleColor();
+		ImGui::PopFont();
+
+		if (ImGui::Button("Convert to cube texture", ImVec2(-1.0f, 0.0f)))
+		{
+			FETexture* CubeTexture = RESOURCE_MANAGER.ConvertToCubeTexture(SourceTexture);
+			bConvertToCubeFailed = CubeTexture == nullptr;
+			if (CubeTexture != nullptr)
+			{
+				VIRTUAL_FILE_SYSTEM.CreateFile(CubeTexture, VIRTUAL_FILE_SYSTEM.GetCurrentPath());
+				if (PROJECT_MANAGER.GetCurrent() != nullptr)
+				{
+					PROJECT_MANAGER.GetCurrent()->AddUnSavedObject(CubeTexture);
+					PROJECT_MANAGER.GetCurrent()->SetModified(true);
+				}
+
+				CubeTextureViewWindow::Open(CubeTexture);
+			}
+		}
+
+		if (bConvertToCubeFailed)
+		{
+			ImGui::PushFont(nullptr, SmallFontSize);
+			ImGui::PushStyleColor(ImGuiCol_Text, FEEditorStyle::Danger);
+			ImGui::TextWrapped("This texture can not be converted. See the log for details.");
+			ImGui::PopStyleColor();
+			ImGui::PopFont();
+		}
+	}
+
 	ImGui::EndChild();
 	ImGui::PopStyleVar();
 	ImGui::PopStyleColor();
@@ -768,7 +788,8 @@ void TextureViewWindow::Render()
 		return;
 
 	FETexture* SourceTexture = RESOURCE_MANAGER.GetTexture(SourceTextureObjectID);
-	if (SourceTexture == nullptr)
+	// Type of a cube texture is known only after it is loaded, before that it can be opened here.
+	if (SourceTexture == nullptr || SourceTexture->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_CUBE)
 	{
 		Close();
 		FEImGuiWindow::OnRenderEnd();

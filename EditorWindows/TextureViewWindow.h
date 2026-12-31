@@ -12,6 +12,7 @@ class TextureViewWindow : public FEImGuiWindow
 	int ConvertRows = 1;
 	std::string ConvertStatusMessage;
 	bool bConvertSucceeded = false;
+	bool bConvertToCubeFailed = false;
 
 	// If texture is not 8-bit, we should display range that is actually used in the texture, otherwise the image will look completely black or white.
 	FETexture* DisplayTexture = nullptr;
@@ -50,8 +51,15 @@ public:
 
 	static void MarkTextureAsModified(FETexture* Texture);
 	static std::string ReadableSize(size_t Bytes);
-	static size_t EstimateBytesPerPixel(GLint InternalFormat);
 	static std::string GetFormatName(GLint InternalFormat);
+
+	struct ChannelButton
+	{
+		const char* Name;
+		bool* bShown;
+		ImU32 Color;
+	};
+	static void RenderChannelButtons(const std::vector<ChannelButton>& Channels);
 
 	// Rows of the panels of the texture windows.
 	static void RenderPanelTitle(const char* Title);

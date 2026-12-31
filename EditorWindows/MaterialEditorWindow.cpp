@@ -235,6 +235,9 @@ bool MaterialEditorWindow::DragAndDropNodeAreaTargetCallback(FEObject* Object, v
 	if (Material == nullptr || Material->IsTextureInList(Texture))
 		return false;
 
+	if (Texture == nullptr || Texture->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_CUBE)
+		return false;
+
 	if (Material->GetUsedTexturesCount() == FE_MAX_TEXTURES_PER_MATERIAL)
 		return false;
 

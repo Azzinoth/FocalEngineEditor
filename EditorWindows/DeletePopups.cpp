@@ -65,7 +65,7 @@ void DeleteTexturePopup::Render()
 		Content.Heading = "Delete texture?";
 		Content.Preview = PREVIEW_MANAGER.GetPreview(ObjectToWorkWith);
 		Content.Name = ObjectToWorkWith->GetName();
-		Content.Facts = { "Texture, " + std::to_string(ObjectToWorkWith->GetWidth()) + " x " + std::to_string(ObjectToWorkWith->GetHeight()), FileIsRemovedOnSaveText };
+		Content.Facts = { std::string(ObjectToWorkWith->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_CUBE ? "Cube texture, " : "Texture, ") + std::to_string(ObjectToWorkWith->GetWidth()) + " x " + std::to_string(ObjectToWorkWith->GetHeight()), FileIsRemovedOnSaveText };
 
 		// TO-DO: should be done through counter, not by searching each time.
 		const std::vector<FEMaterial*> MaterialsThatUseTexture = MaterialsThatUsesTexture(ObjectToWorkWith);
@@ -150,6 +150,7 @@ void DeleteTexturePopup::DeleteTexture(FETexture* Texture)
 	Texture->SetDirtyFlag(true);
 	PROJECT_MANAGER.GetCurrent()->SetModified(true);
 	PROJECT_MANAGER.GetCurrent()->AddFileToDeleteList(PROJECT_MANAGER.GetCurrent()->GetProjectFolder() + UNIQUE_ID.ToString(Texture->GetID()) + ".texture");
+	PREVIEW_MANAGER.RemovePreview(Texture->GetID());
 	RESOURCE_MANAGER.DeleteFETexture(Texture);
 
 	// re-create game model preview

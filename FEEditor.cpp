@@ -2,6 +2,7 @@
 #include "SubSystems/PluginSystem/FEEditorPluginManager.h"
 #include "SubSystems/Network/FEDownloadManager.h"
 #include "EditorWindows/PluginsWindow.h"
+#include "FEEditorCubeTextureRenderer.h"
 
 FEEditor::FEEditor()
 {
@@ -182,6 +183,7 @@ void FEEditor::InitializeResources()
 	SCENE_GRAPH_WINDOW.InitializeResources();
 	SCENE_ICON_MANAGER.InitializeResources();
 	GRID_MANAGER.InitializeResources();
+	CUBE_TEXTURE_RENDERER.InitializeResources();
 	CONTENT_BROWSER_WINDOW.InitializeResources();
 	INSPECTOR_WINDOW.InitializeResources();
 	

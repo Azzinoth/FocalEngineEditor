@@ -88,7 +88,6 @@ void VolumetricTextureViewWindow::RenderInfoOverlay()
 	const int Depth  = Texture->GetDepth();
 	const GLint InternalFormat = Texture->GetInternalFormat();
 	const size_t VoxelCount = static_cast<size_t>(Width) * static_cast<size_t>(Height) * static_cast<size_t>(Depth);
-	const size_t ResourceSizeBytes = VoxelCount * TextureViewWindow::EstimateBytesPerPixel(InternalFormat);
 	const std::string ID = UNIQUE_ID.ToString(Texture->GetID());
 
 	// The flipbook converter only supports single-channel float volumes.
@@ -114,7 +113,7 @@ void VolumetricTextureViewWindow::RenderInfoOverlay()
 	TextureViewWindow::RenderFactRow("Size", GetNumberWithSeparators(Width) + " x " + GetNumberWithSeparators(Height) + " x " + GetNumberWithSeparators(Depth), LabelWidth);
 	TextureViewWindow::RenderFactRow("Format", TextureViewWindow::GetFormatName(InternalFormat), LabelWidth, FETexture::TextureInternalFormatToString(InternalFormat));
 	TextureViewWindow::RenderFactRow("Voxels", GetNumberWithSeparators(VoxelCount), LabelWidth);
-	TextureViewWindow::RenderFactRow("In memory", TextureViewWindow::ReadableSize(ResourceSizeBytes), LabelWidth);
+	TextureViewWindow::RenderFactRow("In memory", TextureViewWindow::ReadableSize(Texture->GetMemorySize()), LabelWidth);
 
 	ImGui::Dummy(ImVec2(0.0f, 6.0f));
 	TextureViewWindow::RenderPanelTitle("Sampling");

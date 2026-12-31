@@ -61,6 +61,7 @@
         FETexture* VFSBackIcon = nullptr;
         FETexture* TextureIcon = nullptr;
         FETexture* Texture3DIcon = nullptr;
+        FETexture* CubeTextureIcon = nullptr;
         FETexture* MeshIcon = nullptr;
         FETexture* MaterialIcon = nullptr;
         FETexture* GameModelIcon = nullptr;
@@ -144,6 +145,8 @@
 
     public:
         SINGLETON_PUBLIC_PART(FEEditorContentBrowserWindow)
+
+        static void ImportCubeTexture(const std::string& FilePath);
     };
 
 #define CONTENT_BROWSER_WINDOW FEEditorContentBrowserWindow::GetInstance()

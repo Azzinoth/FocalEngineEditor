@@ -1,6 +1,7 @@
 #include "ContentBrowserWindow.h"
 #include "TextureViewWindow.h"
 #include "VolumetricTextureViewWindow.h"
+#include "CubeTextureViewWindow.h"
 #include "MeshViewWindow.h"
 #include "GameModelEditorWindow.h"
 #include "MaterialEditorWindow.h"
@@ -176,6 +177,9 @@ static std::vector<std::pair<std::string, std::string>> GetItemFacts(FEObject* I
 			if (Texture->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_3D)
 				Size += " x " + std::to_string(Texture->GetDepth());
 
+			if (Texture->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_CUBE)
+				Size += ", 6 sides";
+
 			Result.push_back({ "Size", Size });
 			Result.push_back({ "Format", TextureViewWindow::GetFormatName(Texture->GetInternalFormat()) });
 			break;
@@ -323,7 +327,9 @@ static bool RenderMenuItemWithIcon(const char* Label, FETexture* Icon, const ImU
 	const ImVec2 Min = ImGui::GetCursorScreenPos();
 	const bool bPressed = ImGui::MenuItem((std::string("   ") + Label).c_str());
 	const float IconSize = 20.0f;
-	const float IconY = Min.y + (ImGui::GetItemRectSize().y - IconSize) / 2.0f;
+	// Middle of capital letters is a little above the middle of the row.
+	const float LettersOffset = ImGui::GetFontSize() * 0.08f;
+	const float IconY = std::round(ImGui::GetItemRectMin().y + (ImGui::GetItemRectSize().y - IconSize) / 2.0f - LettersOffset);
 	ImGui::GetWindowDrawList()->AddImage(Icon->GetTextureID(), ImVec2(Min.x + 2.0f, IconY), ImVec2(Min.x + 2.0f + IconSize, IconY + IconSize), ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), IconColor);
 	return bPressed;
 }
@@ -438,6 +444,9 @@ void FEEditorContentBrowserWindow::InitializeResources()
 	Texture3DIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/Texture3DContentBrowserIcon.png", "texture3DContentBrowserIcon");
 	RESOURCE_MANAGER.SetTag(Texture3DIcon, EDITOR_RESOURCE_TAG);
 
+	CubeTextureIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/CubeTextureContentBrowserIcon.png", "cubeTextureContentBrowserIcon");
+	RESOURCE_MANAGER.SetTag(CubeTextureIcon, EDITOR_RESOURCE_TAG);
+
 	MeshIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/meshContentBrowserIcon.png", "meshContentBrowserIcon");
 	RESOURCE_MANAGER.SetTag(MeshIcon, EDITOR_RESOURCE_TAG);
 
@@ -497,12 +506,12 @@ FETexture* FEEditorContentBrowserWindow::GetItemPreview(FEObject* Item, ImVec2& 
 		case FE_TEXTURE:
 		{
 			FETexture* Texture = RESOURCE_MANAGER.GetTexture(Item->GetID());
-			if (Texture == nullptr || Texture->GetType() != FE_TEXTURE_TYPE::FE_TEXTURE_3D)
+			if (Texture == nullptr || (Texture->GetType() != FE_TEXTURE_TYPE::FE_TEXTURE_3D && Texture->GetType() != FE_TEXTURE_TYPE::FE_TEXTURE_CUBE))
 				return Texture;
 
 			UV0 = ImVec2(0.0f, 1.0f);
 			UV1 = ImVec2(1.0f, 0.0f);
-			return PREVIEW_MANAGER.GetTexture3DPreview(Item->GetID());
+			return PREVIEW_MANAGER.GetPreview(Texture);
 		}
 		case FE_MESH:
 		case FE_MATERIAL:
@@ -529,6 +538,9 @@ FETexture* FEEditorContentBrowserWindow::GetItemTypeIcon(FEObject* Item)
 		case FE_TEXTURE:
 		{
 			FETexture* Texture = RESOURCE_MANAGER.GetTexture(Item->GetID());
+			if (Texture != nullptr && Texture->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_CUBE)
+				return CubeTextureIcon;
+
 			return Texture != nullptr && Texture->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_3D ? Texture3DIcon : TextureIcon;
 		}
 		case FE_MATERIAL: return MaterialIcon;
@@ -997,6 +1009,12 @@ void FEEditorContentBrowserWindow::OpenItem(FEObject* Item)
 		if (Texture == nullptr)
 			return;
 
+		if (Texture->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_CUBE)
+		{
+			CubeTextureViewWindow::Open(Texture);
+			return;
+		}
+
 		const std::string WindowCaption = "Texture: " + Texture->GetName();
 		FEImGuiWindow* ExistingWindow = FE_IMGUI_WINDOW_MANAGER.GetWindowByCaption(WindowCaption);
 		if (ExistingWindow != nullptr)
@@ -1126,6 +1144,36 @@ void FEEditorContentBrowserWindow::RenderEmptySpaceMenu()
 			}
 		});
 	}
+
+	if (ImGui::MenuItem("Import cube texture..."))
+	{
+		FILE_SYSTEM.OpenFileDialog(TEXTURE_LOAD_FILTER, [](const std::string& FilePath) {
+			if (!FilePath.empty())
+				ImportCubeTexture(FilePath);
+		});
+	}
+}
+
+void FEEditorContentBrowserWindow::ImportCubeTexture(const std::string& FilePath)
+{
+	FETexture* SourceTexture = RESOURCE_MANAGER.ImportTexture(FilePath);
+	FETexture* CubeTexture = RESOURCE_MANAGER.ConvertToCubeTexture(SourceTexture);
+	if (CubeTexture != nullptr)
+		CubeTexture->SetName(SourceTexture->GetName());
+
+	// Image that can not be read gives NoTexture.
+	if (SourceTexture != nullptr && SourceTexture != RESOURCE_MANAGER.NoTexture)
+		RESOURCE_MANAGER.DeleteFETexture(SourceTexture);
+
+	if (CubeTexture == nullptr)
+	{
+		MessagePopUp::GetInstance().Show("Cube texture was not imported", "\"" + FILE_SYSTEM.GetFileName(FilePath) + "\" can not become a cube texture. It has to be a png, jpg or bmp image with a panorama (2:1), six sides in a row (6:1) or an unfolded cross (4:3).");
+		return;
+	}
+
+	VIRTUAL_FILE_SYSTEM.CreateMissingFiles({ CubeTexture }, VIRTUAL_FILE_SYSTEM.GetCurrentPath(), true);
+	PROJECT_MANAGER.GetCurrent()->SetModified(true);
+	PROJECT_MANAGER.GetCurrent()->AddUnSavedObject(CubeTexture);
 }
 
 void FEEditorContentBrowserWindow::RenderItemMenu(FEObject* Item)
@@ -1250,7 +1298,8 @@ void FEEditorContentBrowserWindow::RenderItemMenu(FEObject* Item)
 	}
 	EndMenuGroup();
 
-	if (Type == FE_TEXTURE)
+	// These actions work with one picture, cube texture has six.
+	if (Type == FE_TEXTURE && RESOURCE_MANAGER.GetTexture(Item->GetID())->GetType() != FE_TEXTURE_TYPE::FE_TEXTURE_CUBE)
 	{
 		FETexture* Texture = RESOURCE_MANAGER.GetTexture(Item->GetID());
 		if (MenuItem("Resize..."))

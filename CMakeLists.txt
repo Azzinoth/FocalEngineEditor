@@ -129,6 +129,8 @@ list(APPEND EDITOR_SOURCE_FILES
 	"FEEditor.cpp"
 	"FEEditor.h"
 	"FEEditorStyle.h"
+	"FEEditorCubeTextureRenderer.cpp"
+	"FEEditorCubeTextureRenderer.h"
 	"FEEditorDragAndDropManager.cpp"
 	"FEEditorDragAndDropManager.h"
 	"FEEditorGizmoManager.cpp"
@@ -240,6 +242,8 @@ file(GLOB EditorWindows_SRC
 	"EditorWindows/DebugTextureViewWindow.h"
 	"EditorWindows/TextureViewWindow.cpp"
 	"EditorWindows/TextureViewWindow.h"
+	"EditorWindows/CubeTextureViewWindow.cpp"
+	"EditorWindows/CubeTextureViewWindow.h"
 	"EditorWindows/VolumetricTextureViewWindow.cpp"
 	"EditorWindows/VolumetricTextureViewWindow.h"
 	"EditorWindows/SceneGraphWindow.cpp"
@@ -255,6 +259,7 @@ file(GLOB EditorWindows_SRC
 )
 
 file(GLOB Editor_Materials_SRC
+	"Resources/Materials/FE_CubeTextureView_FS.glsl"
 	"Resources/Materials/FE_EditorGrid_FS.glsl"
 	"Resources/Materials/FE_EditorGrid_VS.glsl"
 	"Resources/Materials/FE_HaloDrawObject_FS.glsl"
