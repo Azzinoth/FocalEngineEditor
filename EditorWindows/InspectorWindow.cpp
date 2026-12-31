@@ -374,7 +374,7 @@ void FEEditorInspectorWindow::DisplayLightProperties(FEEntity* LightEntity) cons
 	if (ImGui::SliderFloat("##Intensity", &Intensity, 0.0f, 100.0f))
 		LightComponent.SetIntensity(Intensity);
 
-	if (LightComponent.GetType() == FE_POINT_LIGHT)
+	if (!bDirectional)
 	{
 		RenderRowLabel("Range", LabelWidth);
 		float LightRange = LightComponent.GetRange();
@@ -382,7 +382,8 @@ void FEEditorInspectorWindow::DisplayLightProperties(FEEntity* LightEntity) cons
 		if (ImGui::DragFloat("##LightRadius", &LightRange, 0.1f, 0.1f, 100.0f))
 			LightComponent.SetRange(LightRange);
 	}
-	else if (LightComponent.GetType() == FE_SPOT_LIGHT)
+
+	if (LightComponent.GetType() == FE_SPOT_LIGHT)
 	{
 		RenderRowLabel("Inner angle", LabelWidth);
 		float SpotAngle = LightComponent.GetSpotAngle();
@@ -403,7 +404,7 @@ void FEEditorInspectorWindow::DisplayLightProperties(FEEntity* LightEntity) cons
 		ShowToolTip("Direction follows the rotation of the entity.");
 	}
 
-	if (bDirectional && RenderGroupTitle("Shadows###LightShadows"))
+	if (RenderGroupTitle("Shadows###LightShadows"))
 	{
 		RenderRowLabel("Cast shadows", LabelWidth);
 		bool bCastShadows = LightComponent.IsCastShadows();
@@ -414,51 +415,54 @@ void FEEditorInspectorWindow::DisplayLightProperties(FEEntity* LightEntity) cons
 		if (!LightComponent.IsCastShadows())
 			ImGui::BeginDisabled();
 
-		RenderRowLabel("Cascades", LabelWidth);
-		const int MaxCascades = 4;
-		ImGui::PushID("Cascades");
-		for (int i = 1; i <= MaxCascades; i++)
+		if (bDirectional)
 		{
-			ImDrawFlags RoundFlags = ImDrawFlags_RoundCornersNone;
-			if (i == 1)
+			RenderRowLabel("Cascades", LabelWidth);
+			const int MaxCascades = 4;
+			ImGui::PushID("Cascades");
+			for (int i = 1; i <= MaxCascades; i++)
 			{
-				RoundFlags = ImDrawFlags_RoundCornersLeft;
-			}
-			else if (i == MaxCascades)
-			{
-				RoundFlags = ImDrawFlags_RoundCornersRight;
-			}
+				ImDrawFlags RoundFlags = ImDrawFlags_RoundCornersNone;
+				if (i == 1)
+				{
+					RoundFlags = ImDrawFlags_RoundCornersLeft;
+				}
+				else if (i == MaxCascades)
+				{
+					RoundFlags = ImDrawFlags_RoundCornersRight;
+				}
 
-			if (RenderSwitchButton(std::to_string(i).c_str(), LightComponent.GetActiveCascades() == i, RoundFlags))
-				LightComponent.SetActiveCascades(i);
-			ShowToolTip("How much steps of shadow quality will be used.");
+				if (RenderSwitchButton(std::to_string(i).c_str(), LightComponent.GetActiveCascades() == i, RoundFlags))
+					LightComponent.SetActiveCascades(i);
+				ShowToolTip("How much steps of shadow quality will be used.");
 
-			if (i < MaxCascades)
-				ImGui::SameLine(0.0f, 0.0f);
+				if (i < MaxCascades)
+					ImGui::SameLine(0.0f, 0.0f);
+			}
+			ImGui::PopID();
+
+			RenderRowLabel("Coverage", LabelWidth);
+			float FirstCascadeSize = LightComponent.GetShadowCoverage();
+			ImGui::SetNextItemWidth(-FLT_MIN);
+			if (ImGui::DragFloat("##shadowCoverage", &FirstCascadeSize, 0.1f, 0.1f, 500.0f, "%.1f m"))
+				LightComponent.SetShadowCoverage(FirstCascadeSize);
+			ShowToolTip("Distance from camera at which shadows would be present.");
+
+			RenderRowLabel("Map depth", LabelWidth);
+			const float DepthFieldWidth = floorf((ImGui::GetContentRegionAvail().x - FieldSpacing) / 2.0f);
+			float CSMZDepth = LightComponent.GetCSMZDepth();
+			ImGui::SetNextItemWidth(DepthFieldWidth);
+			if (ImGui::DragFloat("##CSMZDepth", &CSMZDepth, 0.01f, 0.1f, 100.0f, "Z %.2f"))
+				LightComponent.SetCSMZDepth(CSMZDepth);
+			ShowToolTip("If you have problems with shadow disapearing when camera is at close distance to shadow reciver, tweaking this parameter could help. Otherwise this parameter should be as small as possible.");
+
+			ImGui::SameLine(0.0f, FieldSpacing);
+			float CSMXYDepth = LightComponent.GetCSMXYDepth();
+			ImGui::SetNextItemWidth(DepthFieldWidth);
+			if (ImGui::DragFloat("##CSMXYDepth", &CSMXYDepth, 0.01f, 0.0f, 100.0f, "XY %.2f"))
+				LightComponent.SetCSMXYDepth(CSMXYDepth);
+			ShowToolTip("If you have problems with shadow on edges of screen, tweaking this parameter could help. Otherwise this parameter should be as small as possible.");
 		}
-		ImGui::PopID();
-
-		RenderRowLabel("Coverage", LabelWidth);
-		float FirstCascadeSize = LightComponent.GetShadowCoverage();
-		ImGui::SetNextItemWidth(-FLT_MIN);
-		if (ImGui::DragFloat("##shadowCoverage", &FirstCascadeSize, 0.1f, 0.1f, 500.0f, "%.1f m"))
-			LightComponent.SetShadowCoverage(FirstCascadeSize);
-		ShowToolTip("Distance from camera at which shadows would be present.");
-
-		RenderRowLabel("Map depth", LabelWidth);
-		const float DepthFieldWidth = floorf((ImGui::GetContentRegionAvail().x - FieldSpacing) / 2.0f);
-		float CSMZDepth = LightComponent.GetCSMZDepth();
-		ImGui::SetNextItemWidth(DepthFieldWidth);
-		if (ImGui::DragFloat("##CSMZDepth", &CSMZDepth, 0.01f, 0.1f, 100.0f, "Z %.2f"))
-			LightComponent.SetCSMZDepth(CSMZDepth);
-		ShowToolTip("If you have problems with shadow disapearing when camera is at close distance to shadow reciver, tweaking this parameter could help. Otherwise this parameter should be as small as possible.");
-
-		ImGui::SameLine(0.0f, FieldSpacing);
-		float CSMXYDepth = LightComponent.GetCSMXYDepth();
-		ImGui::SetNextItemWidth(DepthFieldWidth);
-		if (ImGui::DragFloat("##CSMXYDepth", &CSMXYDepth, 0.01f, 0.0f, 100.0f, "XY %.2f"))
-			LightComponent.SetCSMXYDepth(CSMXYDepth);
-		ShowToolTip("If you have problems with shadow on edges of screen, tweaking this parameter could help. Otherwise this parameter should be as small as possible.");
 
 		RenderRowLabel("Blur", LabelWidth);
 		float ShadowsBlurFactor = LightComponent.GetShadowBlurFactor();
@@ -466,31 +470,34 @@ void FEEditorInspectorWindow::DisplayLightProperties(FEEntity* LightEntity) cons
 		if (ImGui::DragFloat("##Shadows blur factor", &ShadowsBlurFactor, 0.001f, 0.0f, 10.0f))
 			LightComponent.SetShadowBlurFactor(ShadowsBlurFactor);
 
-		RenderRowLabel("Bias", LabelWidth);
-		ImGui::PushID("Bias");
-		if (RenderSwitchButton("Static", LightComponent.IsStaticShadowBias(), ImDrawFlags_RoundCornersLeft))
-			LightComponent.SetIsStaticShadowBias(true);
-
-		ImGui::SameLine(0.0f, 0.0f);
-		if (RenderSwitchButton("Variable", !LightComponent.IsStaticShadowBias(), ImDrawFlags_RoundCornersRight))
-			LightComponent.SetIsStaticShadowBias(false);
-		ImGui::PopID();
-
-		ImGui::SameLine(0.0f, FieldSpacing);
-		ImGui::SetNextItemWidth(-FLT_MIN);
-		if (LightComponent.IsStaticShadowBias())
+		if (bDirectional)
 		{
-			float ShadowBias = LightComponent.GetShadowBias();
-			if (ImGui::DragFloat("##shadowBias", &ShadowBias, 0.0001f, 0.00001f, 0.1f, "%.5f"))
-				LightComponent.SetShadowBias(ShadowBias);
-			ShowToolTip("Static shadow bias value.");
-		}
-		else
-		{
-			float ShadowBiasIntensity = LightComponent.GetShadowBiasVariableIntensity();
-			if (ImGui::DragFloat("##shadowBiasIntensity", &ShadowBiasIntensity, 0.01f, 0.01f, 10.0f))
-				LightComponent.SetShadowBiasVariableIntensity(ShadowBiasIntensity);
-			ShowToolTip("Intensity of variable shadow bias.");
+			RenderRowLabel("Bias", LabelWidth);
+			ImGui::PushID("Bias");
+			if (RenderSwitchButton("Static", LightComponent.IsStaticShadowBias(), ImDrawFlags_RoundCornersLeft))
+				LightComponent.SetIsStaticShadowBias(true);
+
+			ImGui::SameLine(0.0f, 0.0f);
+			if (RenderSwitchButton("Variable", !LightComponent.IsStaticShadowBias(), ImDrawFlags_RoundCornersRight))
+				LightComponent.SetIsStaticShadowBias(false);
+			ImGui::PopID();
+
+			ImGui::SameLine(0.0f, FieldSpacing);
+			ImGui::SetNextItemWidth(-FLT_MIN);
+			if (LightComponent.IsStaticShadowBias())
+			{
+				float ShadowBias = LightComponent.GetShadowBias();
+				if (ImGui::DragFloat("##shadowBias", &ShadowBias, 0.0001f, 0.00001f, 0.1f, "%.5f"))
+					LightComponent.SetShadowBias(ShadowBias);
+				ShowToolTip("Static shadow bias value.");
+			}
+			else
+			{
+				float ShadowBiasIntensity = LightComponent.GetShadowBiasVariableIntensity();
+				if (ImGui::DragFloat("##shadowBiasIntensity", &ShadowBiasIntensity, 0.01f, 0.01f, 10.0f))
+					LightComponent.SetShadowBiasVariableIntensity(ShadowBiasIntensity);
+				ShowToolTip("Intensity of variable shadow bias.");
+			}
 		}
 
 		if (!LightComponent.IsCastShadows())
