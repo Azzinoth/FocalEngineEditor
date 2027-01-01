@@ -48,7 +48,7 @@ void FEEditorCubeTextureRenderer::Render(FETexture* CubeTexture, const FECubeTex
 	CubeTexture->UnBind();
 }
 
-void FEEditorCubeTextureRenderer::DrawPicture(FEShader* Shader, FEFramebuffer* Picture)
+void FEEditorCubeTextureRenderer::DrawPicture(const std::function<void()>& DrawFunction, FEFramebuffer* Picture)
 {
 	GLint PreviousFramebuffer = 0;
 	GLint PreviousViewport[4];
@@ -67,17 +67,7 @@ void FEEditorCubeTextureRenderer::DrawPicture(FEShader* Shader, FEFramebuffer* P
 	Picture->Bind();
 	FE_GL_ERROR(glViewport(0, 0, Picture->GetColorAttachment()->GetWidth(), Picture->GetColorAttachment()->GetHeight()));
 
-	Shader->Start();
-	Shader->LoadUniformsDataToGPU();
-
-	FEMesh* ScreenQuad = RESOURCE_MANAGER.GetMesh(FEEngineResourceIDs::PlaneMesh);
-	FE_GL_ERROR(glBindVertexArray(ScreenQuad->GetVaoID()));
-	FE_GL_ERROR(glEnableVertexAttribArray(0));
-	FE_GL_ERROR(glDrawElements(GL_TRIANGLES, ScreenQuad->GetVertexCount(), GL_UNSIGNED_INT, nullptr));
-	FE_GL_ERROR(glDisableVertexAttribArray(0));
-	FE_GL_ERROR(glBindVertexArray(0));
-
-	Shader->Stop();
+	DrawFunction();
 	Picture->UnBind();
 
 	for (size_t i = 0; i < NeededStates.size(); i++)
@@ -85,6 +75,23 @@ void FEEditorCubeTextureRenderer::DrawPicture(FEShader* Shader, FEFramebuffer* P
 
 	FE_GL_ERROR(glBindFramebuffer(GL_FRAMEBUFFER, PreviousFramebuffer));
 	FE_GL_ERROR(glViewport(PreviousViewport[0], PreviousViewport[1], PreviousViewport[2], PreviousViewport[3]));
+}
+
+void FEEditorCubeTextureRenderer::DrawPicture(FEShader* Shader, FEFramebuffer* Picture)
+{
+	DrawPicture([&]() {
+		Shader->Start();
+		Shader->LoadUniformsDataToGPU();
+
+		FEMesh* ScreenQuad = RESOURCE_MANAGER.GetMesh(FEEngineResourceIDs::PlaneMesh);
+		FE_GL_ERROR(glBindVertexArray(ScreenQuad->GetVaoID()));
+		FE_GL_ERROR(glEnableVertexAttribArray(0));
+		FE_GL_ERROR(glDrawElements(GL_TRIANGLES, ScreenQuad->GetVertexCount(), GL_UNSIGNED_INT, nullptr));
+		FE_GL_ERROR(glDisableVertexAttribArray(0));
+		FE_GL_ERROR(glBindVertexArray(0));
+
+		Shader->Stop();
+	}, Picture);
 }
 
 glm::mat3 FEEditorCubeTextureRenderer::GetCameraDirections(const float Yaw, const float Pitch)

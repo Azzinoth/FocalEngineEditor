@@ -1154,7 +1154,7 @@ void FEEditorContentBrowserWindow::RenderEmptySpaceMenu()
 	}
 }
 
-void FEEditorContentBrowserWindow::ImportCubeTexture(const std::string& FilePath)
+FETexture* FEEditorContentBrowserWindow::ImportCubeTexture(const std::string& FilePath)
 {
 	FETexture* SourceTexture = RESOURCE_MANAGER.ImportTexture(FilePath);
 	FETexture* CubeTexture = RESOURCE_MANAGER.ConvertToCubeTexture(SourceTexture);
@@ -1168,12 +1168,13 @@ void FEEditorContentBrowserWindow::ImportCubeTexture(const std::string& FilePath
 	if (CubeTexture == nullptr)
 	{
 		MessagePopUp::GetInstance().Show("Cube texture was not imported", "\"" + FILE_SYSTEM.GetFileName(FilePath) + "\" can not become a cube texture. It has to be a png, jpg or bmp image with a panorama (2:1), six sides in a row (6:1) or an unfolded cross (4:3).");
-		return;
+		return nullptr;
 	}
 
 	VIRTUAL_FILE_SYSTEM.CreateMissingFiles({ CubeTexture }, VIRTUAL_FILE_SYSTEM.GetCurrentPath(), true);
 	PROJECT_MANAGER.GetCurrent()->SetModified(true);
 	PROJECT_MANAGER.GetCurrent()->AddUnSavedObject(CubeTexture);
+	return CubeTexture;
 }
 
 void FEEditorContentBrowserWindow::RenderItemMenu(FEObject* Item)

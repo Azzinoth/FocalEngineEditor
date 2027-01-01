@@ -146,7 +146,7 @@
     public:
         SINGLETON_PUBLIC_PART(FEEditorContentBrowserWindow)
 
-        static void ImportCubeTexture(const std::string& FilePath);
+        static FETexture* ImportCubeTexture(const std::string& FilePath);
     };
 
 #define CONTENT_BROWSER_WINDOW FEEditorContentBrowserWindow::GetInstance()

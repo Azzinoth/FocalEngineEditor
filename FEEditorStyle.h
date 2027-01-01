@@ -62,6 +62,7 @@ namespace FEEditorStyle
 	constexpr ImU32 ComponentTerrain = IM_COL32(0xA6, 0xCC, 0x5A, 255);
 	constexpr ImU32 ComponentVirtualUI = IM_COL32(0x62, 0xB8, 0xF0, 255);
 	constexpr ImU32 ComponentVolume = IM_COL32(0xC4, 0xBC, 0xF0, 255);
+	constexpr ImU32 ComponentSky = IM_COL32(0x8F, 0xC9, 0xFF, 255);
 
 	// Code in the shader editor.
 	constexpr ImU32 CodeKeyword = IM_COL32(0x5A, 0xB4, 0xF0, 255);
@@ -164,6 +165,9 @@ namespace FEEditorStyle
 
 		if (ComponentType == typeid(FEVolumeComponent))
 			return ComponentVolume;
+
+		if (ComponentType == typeid(FESkyDomeComponent))
+			return ComponentSky;
 
 		return Text;
 	}

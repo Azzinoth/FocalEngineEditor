@@ -25,6 +25,7 @@ class FEEditorInspectorWindow
 	void DisplayPrefabInstanceProperties(FEEntity* PrefabInstanceEntity);
 	void DisplayVolumeProperties(FEEntity* VolumeEntity);
 	void DisplayParticleProperties(FEEntity* ParticleEntity);
+	void DisplaySkyDomeProperties(FEEntity* SkyDomeEntity);
 	void DisplayInstancedProperties(FEEntity* InstancedEntity);
 	void RenderResourceCard(std::string ID, FETexture* PreviewTexture, std::string Name, const std::vector<std::string>& InformationLines, DragAndDropTarget* DropTarget, bool bHasResource, bool& bChangeRequested, bool& bShowInFolderRequested, std::string ActionName = "", ImU32 IconColor = 0, const std::function<void(ImVec2 Min, ImVec2 Max)>& RenderFooter = nullptr);
 
@@ -35,13 +36,18 @@ class FEEditorInspectorWindow
     static bool EntityChangeGameModelTargetCallback(FEObject* Object, void** EntityPointer);
     static bool EntityChangePointCloudTargetCallback(FEObject* Object, void** EntityPointer);
     static bool EntityChangeParticleEffectTargetCallback(FEObject* Object, void** EntityPointer);
+    static bool EntityChangeSkyCubeTextureTargetCallback(FEObject* Object, void** EntityPointer);
     static bool TerrainChangeMaterialTargetCallback(FEObject* Object, void** LayerIndex);
     static void ChangeGameModelOfEntityCallback(std::vector<FEObject*> SelectionsResult);
     static void ChangePointCloudOfEntityCallback(const std::vector<FEObject*> SelectionsResult);
     static void ChangeParticleEffectOfEntityCallback(const std::vector<FEObject*> SelectionsResult);
+    static void ChangeSkyCubeTextureOfEntityCallback(const std::vector<FEObject*> SelectionsResult);
     DragAndDropTarget* EntityChangeGameModelTarget = nullptr;
     DragAndDropTarget* EntityChangePointCloudTarget = nullptr;
     DragAndDropTarget* EntityChangeParticleEffectTarget = nullptr;
+    DragAndDropTarget* EntityChangeSkyCubeTextureTarget = nullptr;
+    // Pictures of both sky types, in order of FESkyType.
+    FEFramebuffer* SkyPictures[2] = {};
     std::vector<int> TerrainChangeMaterialIndices;
     std::vector<DragAndDropTarget*> TerrainChangeLayerMaterialTargets;
     void DisplayTerrainSettings(FEEntity* TerrainEntity);
@@ -91,6 +97,7 @@ class FEEditorInspectorWindow
 	static void AddNativeScriptComponent(FEEntity* Entity);
 	static void AddVolumeComponent(FEEntity* Entity);
 	static void AddParticleComponent(FEEntity* Entity);
+	static void AddSkyDomeComponent(FEEntity* Entity);
 public:
     SINGLETON_PUBLIC_PART(FEEditorInspectorWindow)
 };

@@ -19,6 +19,7 @@ FEEditorInspectorWindow::FEEditorInspectorWindow()
 	AddComponentHandlers[typeid(FENativeScriptComponent)] = &FEEditorInspectorWindow::AddNativeScriptComponent;
 	AddComponentHandlers[typeid(FEVolumeComponent)] = &FEEditorInspectorWindow::AddVolumeComponent;
 	AddComponentHandlers[typeid(FEParticleComponent)] = &FEEditorInspectorWindow::AddParticleComponent;
+	AddComponentHandlers[typeid(FESkyDomeComponent)] = &FEEditorInspectorWindow::AddSkyDomeComponent;
 
 	RemoveComponentHandlers[typeid(FECameraComponent)] = [](FEEntity* ParentEntity) -> void {
 		ParentEntity->RemoveComponent<FECameraComponent>();
@@ -63,6 +64,7 @@ void FEEditorInspectorWindow::InitializeResources()
 	EntityChangeGameModelTarget = DRAG_AND_DROP_MANAGER.AddTarget(FE_GAMEMODEL, EntityChangeGameModelTargetCallback, nullptr, "Drop to assign game model");
 	EntityChangePointCloudTarget = DRAG_AND_DROP_MANAGER.AddTarget(FE_POINT_CLOUD, EntityChangePointCloudTargetCallback, nullptr, "Drop to assign point cloud");
 	EntityChangeParticleEffectTarget = DRAG_AND_DROP_MANAGER.AddTarget(FE_PARTICLE_EFFECT, EntityChangeParticleEffectTargetCallback, nullptr, "Drop to assign particle effect");
+	EntityChangeSkyCubeTextureTarget = DRAG_AND_DROP_MANAGER.AddTarget(FE_TEXTURE, EntityChangeSkyCubeTextureTargetCallback, nullptr, "Drop to assign cube texture");
 
 	LockIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/Images/lockIcon.png", "lockIcon");
 	RESOURCE_MANAGER.SetTag(LockIcon, EDITOR_RESOURCE_TAG);
@@ -139,6 +141,29 @@ bool FEEditorInspectorWindow::EntityChangeParticleEffectTargetCallback(FEObject*
 		return false;
 
 	Entity->GetComponent<FEParticleComponent>().SetParticleEffect(ParticleEffect);
+	PROJECT_MANAGER.GetCurrent()->SetModified(true);
+	return true;
+}
+
+bool FEEditorInspectorWindow::EntityChangeSkyCubeTextureTargetCallback(FEObject* Object, void** EntityPointer)
+{
+	if (EDITOR.GetFocusedScene() == nullptr)
+		return false;
+
+	FEEntity* Entity = SELECTED.GetSelected(EDITOR.GetFocusedScene());
+	if (Entity == nullptr)
+		return false;
+
+	if (!Entity->HasComponent<FESkyDomeComponent>())
+		return false;
+
+	FETexture* Texture = RESOURCE_MANAGER.GetTexture(Object->GetID());
+	if (Texture == nullptr || Texture->GetType() != FE_TEXTURE_TYPE::FE_TEXTURE_CUBE)
+		return false;
+
+	FESkyDomeComponent& SkyDome = Entity->GetComponent<FESkyDomeComponent>();
+	SkyDome.SetSkyType(FESkyType::CubeTexture);
+	SkyDome.SetCubeTexture(Texture);
 	PROJECT_MANAGER.GetCurrent()->SetModified(true);
 	return true;
 }
@@ -982,6 +1007,15 @@ void FEEditorInspectorWindow::ChangeParticleEffectOfEntityCallback(const std::ve
 	}
 }
 
+void FEEditorInspectorWindow::ChangeSkyCubeTextureOfEntityCallback(const std::vector<FEObject*> SelectionsResult)
+{
+	if (EntityToModify == nullptr || SelectionsResult.size() != 1)
+		return;
+
+	EntityToModify->GetComponent<FESkyDomeComponent>().SetCubeTexture(RESOURCE_MANAGER.GetTexture(SelectionsResult[0]->GetID()));
+	PROJECT_MANAGER.GetCurrent()->SetModified(true);
+}
+
 void FEEditorInspectorWindow::AddLightComponent(FEEntity* Entity)
 {
 	Entity->AddComponent<FELightComponent>(FE_POINT_LIGHT);
@@ -1072,9 +1106,15 @@ void FEEditorInspectorWindow::RenderAddComponentMenu(FEEntity* Entity)
 
 			ComponentRow Row;
 			Row.Name = RegisteredComponents[i].Name;
-			Row.Label = Row.Name == "Volume" ? "Volumetric" : Row.Name;
+			Row.Label = Row.Name == "Volume" ? "Volumetric" : (Row.Name == "SkyDome" ? "Sky" : Row.Name);
 			Row.Icon = SCENE_GRAPH_WINDOW.GetComponentIcon(*RegisteredComponents[i].Type);
 			Row.bCanBeAdded = RegisteredComponents[i].CanBeAddedToEntity(Entity, &Row.Reason);
+			// Only one sky in a scene is drawn.
+			if (Row.bCanBeAdded && *RegisteredComponents[i].Type == typeid(FESkyDomeComponent) && !Entity->GetParentScene()->GetEntityListWithComponent<FESkyDomeComponent>().empty())
+			{
+				Row.bCanBeAdded = false;
+				Row.Reason = "This scene already has a sky.";
+			}
 			// Icons are white and take the color of their component, dimmed when it can not be added.
 			Row.IconColor = FEEditorStyle::GetComponentColor(*RegisteredComponents[i].Type);
 			if (!Row.bCanBeAdded)
@@ -1698,6 +1738,168 @@ void FEEditorInspectorWindow::DisplayParticleProperties(FEEntity* ParticleEntity
 		CONTENT_BROWSER_WINDOW.OpenItemParentFolder(ParticleEffect);
 }
 
+void FEEditorInspectorWindow::DisplaySkyDomeProperties(FEEntity* SkyDomeEntity)
+{
+	FESkyDomeComponent& SkyDome = SkyDomeEntity->GetComponent<FESkyDomeComponent>();
+	FEEntity* Sun = SKY_DOME_SYSTEM.GetSun(SkyDomeEntity->GetParentScene());
+	const float LabelWidth = ImGui::CalcTextSize("Brightness").x + 14.0f;
+	// Texture is not a cube while its file is still loading.
+	FETexture* CubeTexture = SkyDome.GetCubeTexture();
+	if (CubeTexture != nullptr && CubeTexture->GetType() != FE_TEXTURE_TYPE::FE_TEXTURE_CUBE)
+		CubeTexture = nullptr;
+
+	bool bModified = false;
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 6.0f));
+
+	const float TileSpacing = 8.0f;
+	const float TileNameHeight = 30.0f;
+	const ImVec2 TilePictureSize = ImVec2(std::max(floorf((ImGui::GetContentRegionAvail().x - TileSpacing) / 2.0f), 32.0f), 96.0f);
+	ImDrawList* DrawList = ImGui::GetWindowDrawList();
+	for (int i = 0; i < 2; i++)
+	{
+		const FESkyType TileType = static_cast<FESkyType>(i);
+		const char* TileName = TileType == FESkyType::Atmosphere ? "Atmosphere" : "Cube texture";
+		const bool bSelected = SkyDome.GetSkyType() == TileType;
+		if (i != 0)
+			ImGui::SameLine(0.0f, TileSpacing);
+
+		const ImVec2 TileMin = ImGui::GetCursorScreenPos();
+		const ImVec2 PictureMax = ImVec2(TileMin.x + TilePictureSize.x, TileMin.y + TilePictureSize.y);
+		const ImVec2 TileMax = ImVec2(PictureMax.x, PictureMax.y + TileNameHeight);
+		if (ImGui::InvisibleButton(TileName, ImVec2(TilePictureSize.x, TilePictureSize.y + TileNameHeight)) && !bSelected)
+		{
+			SkyDome.SetSkyType(TileType);
+			bModified = true;
+		}
+		const bool bHovered = ImGui::IsItemHovered();
+		if (TileType == FESkyType::CubeTexture)
+			EntityChangeSkyCubeTextureTarget->StickToItem();
+
+		DrawList->AddRectFilled(TileMin, TileMax, bSelected ? FEEditorStyle::Accent : (bHovered ? FEEditorStyle::ButtonHovered : FEEditorStyle::Button), 4.0f);
+		if (TileType == FESkyType::CubeTexture && CubeTexture == nullptr)
+		{
+			DrawList->AddRectFilled(TileMin, PictureMax, FEEditorStyle::Card, 4.0f, ImDrawFlags_RoundCornersTop);
+			const float IconSize = 66.0f;
+			const ImVec2 IconMin = ImVec2(floorf((TileMin.x + PictureMax.x - IconSize) / 2.0f), floorf((TileMin.y + PictureMax.y - IconSize) / 2.0f));
+			DrawList->AddImage(CONTENT_BROWSER_WINDOW.CubeTextureIcon->GetTextureID(), IconMin, ImVec2(IconMin.x + IconSize, IconMin.y + IconSize), ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), FEEditorStyle::TextDisabled);
+		}
+		else
+		{
+			FEFramebuffer*& Picture = SkyPictures[i];
+			if (Picture == nullptr || Picture->GetWidth() != static_cast<int>(TilePictureSize.x))
+			{
+				delete Picture;
+				Picture = FEEditorCubeTextureRenderer::CreatePicture(static_cast<int>(TilePictureSize.x), static_cast<int>(TilePictureSize.y));
+			}
+
+			// Picture of the atmosphere looks at the side of the sky with the sun.
+			glm::vec3 ViewDirection = glm::vec3(0.0f, 0.25f, -1.0f);
+			if (TileType == FESkyType::Atmosphere && Sun != nullptr)
+			{
+				const glm::vec3 DirectionToSun = -LIGHT_SYSTEM.GetDirection(Sun);
+				if (glm::length(glm::vec2(DirectionToSun.x, DirectionToSun.z)) > 0.01f)
+					ViewDirection = glm::vec3(DirectionToSun.x, 0.35f, DirectionToSun.z);
+			}
+
+			FESkyDomeComponent ShownSkyDome = SkyDome;
+			ShownSkyDome.SetSkyType(TileType);
+			FEEditorCubeTextureRenderer::DrawPicture([&]() {
+				SKY_DOME_SYSTEM.Render(SkyDomeEntity->GetParentScene(), ShownSkyDome, glm::lookAt(glm::vec3(0.0f), ViewDirection, glm::vec3(0.0f, 1.0f, 0.0f)),
+									   glm::perspective(glm::radians(70.0f), TilePictureSize.x / TilePictureSize.y, 0.1f, 10.0f), true);
+			}, Picture);
+			DrawList->AddImageRounded(Picture->GetColorAttachment()->GetTextureID(), TileMin, PictureMax, ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f), IM_COL32_WHITE, 4.0f, ImDrawFlags_RoundCornersTop);
+		}
+
+		const std::string ShownName = CutTextToWidth(TileName, TilePictureSize.x - 8.0f);
+		DrawList->AddText(ImVec2(floorf((TileMin.x + TileMax.x - ImGui::CalcTextSize(ShownName.c_str()).x) / 2.0f), PictureMax.y + (TileNameHeight - ImGui::GetFontSize()) / 2.0f), bSelected ? FEEditorStyle::TextOnAccent : FEEditorStyle::Text, ShownName.c_str());
+		DrawList->AddRect(TileMin, TileMax, bSelected ? FEEditorStyle::Accent : FEEditorStyle::ButtonBorder, 4.0f, bSelected ? 2.0f : 1.0f);
+	}
+
+	if (SkyDome.GetSkyType() == FESkyType::CubeTexture)
+	{
+		std::vector<FEObject*> CubeTextures;
+		for (const FEUUID& TextureID : RESOURCE_MANAGER.GetTextureIDList())
+		{
+			FETexture* Texture = RESOURCE_MANAGER.GetTexture(TextureID);
+			if (Texture->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_CUBE && Texture->GetTag() != ENGINE_RESOURCE_TAG && Texture->GetTag() != EDITOR_RESOURCE_TAG)
+				CubeTextures.push_back(Texture);
+		}
+
+		bool bChangeTexture = false;
+		bool bShowInFolder = false;
+		if (CubeTexture != nullptr)
+		{
+			RenderResourceCard("SkyCubeTextureCard", PREVIEW_MANAGER.GetCubeTexturePreview(CubeTexture->GetID()), CubeTexture->GetName(),
+							   { "Cube texture", "6 sides, " + std::to_string(CubeTexture->GetWidth()) + " x " + std::to_string(CubeTexture->GetHeight()) }, EntityChangeSkyCubeTextureTarget, true, bChangeTexture, bShowInFolder);
+		}
+		else
+		{
+			RenderResourceCard("SkyCubeTextureCard", CONTENT_BROWSER_WINDOW.CubeTextureIcon, "No cube texture", { "Sky is drawn as atmosphere" }, EntityChangeSkyCubeTextureTarget, false, bChangeTexture, bShowInFolder,
+							   CubeTextures.empty() ? "Import..." : "", FEEditorStyle::TextDisabled);
+		}
+
+		if (bChangeTexture)
+		{
+			EntityToModify = SkyDomeEntity;
+			if (!CubeTextures.empty())
+			{
+				SELECT_FEOBJECT_POPUP.Show(FE_TEXTURE, ChangeSkyCubeTextureOfEntityCallback, CubeTexture, CubeTextures);
+			}
+			else
+			{
+				FILE_SYSTEM.OpenFileDialog(TEXTURE_LOAD_FILTER, [](const std::string& FilePath) {
+					FETexture* ImportedTexture = FilePath.empty() ? nullptr : FEEditorContentBrowserWindow::ImportCubeTexture(FilePath);
+					if (ImportedTexture != nullptr)
+						ChangeSkyCubeTextureOfEntityCallback({ ImportedTexture });
+				});
+			}
+		}
+
+		if (bShowInFolder)
+			CONTENT_BROWSER_WINDOW.OpenItemParentFolder(CubeTexture);
+
+		float Rotation = SkyDome.GetRotation();
+		if (RenderFloatRow("Rotation", "##SkyRotation", Rotation, 0.5f, -360.0f, 360.0f, LabelWidth, "%.1f deg"))
+		{
+			SkyDome.SetRotation(Rotation);
+			bModified = true;
+		}
+	}
+	else
+	{
+		RenderRowLabel("Sun", LabelWidth);
+		if (Sun == nullptr)
+		{
+			ImGui::TextUnformatted("no directional light");
+		}
+		else if (ImGui::Button((Sun->GetName() + "##SkySun").c_str(), ImVec2(-FLT_MIN, 0.0f)))
+		{
+			SELECTED.SetSelected(Sun);
+		}
+	}
+
+	float Brightness = SkyDome.GetBrightness();
+	if (RenderFloatRow("Brightness", "##SkyBrightness", Brightness, 0.01f, 0.0f, 100.0f, LabelWidth))
+	{
+		SkyDome.SetBrightness(Brightness);
+		bModified = true;
+	}
+
+	RenderRowLabel("Tint", LabelWidth);
+	glm::vec3 Tint = SkyDome.GetTint();
+	ImGui::SetNextItemWidth(-FLT_MIN);
+	if (ImGui::ColorEdit3("##SkyTint", &Tint.x, ImGuiColorEditFlags_Float))
+	{
+		SkyDome.SetTint(Tint);
+		bModified = true;
+	}
+
+	if (bModified)
+		PROJECT_MANAGER.GetCurrent()->SetModified(true);
+
+	ImGui::PopStyleVar();
+}
+
 void FEEditorInspectorWindow::DisplayPrefabInstanceProperties(FEEntity* PrefabInstanceEntity)
 {
 	FEPrefab* Prefab = PrefabInstanceEntity->GetComponent<FEPrefabInstanceComponent>().GetPrefab();
@@ -1885,6 +2087,19 @@ void FEEditorInspectorWindow::Render()
 
 		if (RenderComponentHeader("Particle", typeid(FEParticleComponent)))
 			DisplayParticleProperties(EntitySelected);
+	}
+
+	if (EntitySelected->HasComponent<FESkyDomeComponent>())
+	{
+		if (RenderComponentDeleteButton(EntitySelected, COMPONENTS_TOOL.GetComponentInfo<FESkyDomeComponent>()))
+		{
+			ImGui::PopStyleVar();
+			ImGui::End();
+			return;
+		}
+
+		if (RenderComponentHeader("Sky", typeid(FESkyDomeComponent)))
+			DisplaySkyDomeProperties(EntitySelected);
 	}
 
 	if (EntitySelected->HasComponent<FEPrefabInstanceComponent>())
@@ -3267,6 +3482,11 @@ void FEEditorInspectorWindow::AddVolumeComponent(FEEntity* Entity)
 void FEEditorInspectorWindow::AddParticleComponent(FEEntity* Entity)
 {
 	Entity->AddComponent<FEParticleComponent>();
+}
+
+void FEEditorInspectorWindow::AddSkyDomeComponent(FEEntity* Entity)
+{
+	Entity->AddComponent<FESkyDomeComponent>();
 }
 
 template<typename T>

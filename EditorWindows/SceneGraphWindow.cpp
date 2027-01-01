@@ -216,6 +216,7 @@ void FEEditorSceneGraphWindow::InitializeResources()
 	SceneGraphUI->AddNodeWidget(PrefabSceneGraphIndicator);
 
 	SkyDomeComponentIndicator.Icon = SkyDomeIcon->GetTextureID();
+	SkyDomeComponentIndicator.IconColor = FEEditorStyle::ToVec4(FEEditorStyle::GetComponentColor(typeid(FESkyDomeComponent)));
 	SkyDomeComponentIndicator.bIsInteractive = false;
 	SkyDomeComponentIndicator.bIsVisibleByDefault = false;
 	SkyDomeComponentIndicator.TooltipText = "Sky dome component";

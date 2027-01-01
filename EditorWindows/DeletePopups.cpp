@@ -73,6 +73,19 @@ void DeleteTexturePopup::Render()
 			Content.UserNames.push_back(MaterialsThatUseTexture[i]->GetName());
 		Content.UsersCaption = GetUsersCaption(Content.UserNames.size(), "material", "materials", "gets the \"no texture\" placeholder");
 
+		if (ObjectToWorkWith->GetType() == FE_TEXTURE_TYPE::FE_TEXTURE_CUBE)
+		{
+			for (FEScene* Scene : SCENE_MANAGER.GetAllScenes())
+			{
+				for (FEEntity* SkyDomeEntity : Scene->GetEntityListWithComponent<FESkyDomeComponent>())
+				{
+					if (SkyDomeEntity->GetComponent<FESkyDomeComponent>().GetCubeTexture() == ObjectToWorkWith)
+						Content.UserNames.push_back(SkyDomeEntity->GetName());
+				}
+			}
+			Content.UsersCaption = GetUsersCaption(Content.UserNames.size(), "sky", "skies", "is drawn as atmosphere");
+		}
+
 		const int PressedButton = RenderDeletePopupContent(Content);
 		if (PressedButton == 1)
 		{

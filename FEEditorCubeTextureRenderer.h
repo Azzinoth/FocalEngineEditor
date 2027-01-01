@@ -32,7 +32,9 @@ public:
 
 	static FEFramebuffer* CreatePicture(int Width, int Height);
 	void Render(FETexture* CubeTexture, const FECubeTextureViewSettings& Settings, FEFramebuffer* Picture);
-	// Fills the whole picture with a shader, its uniforms and textures should be set before. State of OpenGL is restored after it.
+	// Calls a function that draws into the picture. State of OpenGL is restored after it.
+	static void DrawPicture(const std::function<void()>& DrawFunction, FEFramebuffer* Picture);
+	// Fills the whole picture with a shader, its uniforms and textures should be set before.
 	static void DrawPicture(FEShader* Shader, FEFramebuffer* Picture);
 
 	// Columns are right, up and front directions of the camera.
