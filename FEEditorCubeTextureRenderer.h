@@ -32,6 +32,8 @@ public:
 
 	static FEFramebuffer* CreatePicture(int Width, int Height);
 	void Render(FETexture* CubeTexture, const FECubeTextureViewSettings& Settings, FEFramebuffer* Picture);
+	// Fills the whole picture with a shader, its uniforms and textures should be set before. State of OpenGL is restored after it.
+	static void DrawPicture(FEShader* Shader, FEFramebuffer* Picture);
 
 	// Columns are right, up and front directions of the camera.
 	static glm::mat3 GetCameraDirections(float Yaw, float Pitch);

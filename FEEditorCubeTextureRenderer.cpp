@@ -31,6 +31,25 @@ void FEEditorCubeTextureRenderer::Render(FETexture* CubeTexture, const FECubeTex
 	if (CubeTexture == nullptr || CubeTexture->GetType() != FE_TEXTURE_TYPE::FE_TEXTURE_CUBE || Picture == nullptr)
 		return;
 
+	FETexture* Result = Picture->GetColorAttachment();
+	const glm::mat3 CameraDirections = GetCameraDirections(Settings.Yaw, Settings.Pitch);
+
+	CubeTexture->Bind(0);
+	ViewShader->UpdateUniformData("ViewType", static_cast<float>(Settings.Type));
+	ViewShader->UpdateUniformData("RightDirection", CameraDirections[0]);
+	ViewShader->UpdateUniformData("UpDirection", CameraDirections[1]);
+	ViewShader->UpdateUniformData("FrontDirection", CameraDirections[2]);
+	ViewShader->UpdateUniformData("PictureSize", glm::vec2(Result->GetWidth(), Result->GetHeight()));
+	ViewShader->UpdateUniformData("TangentOfHalfAngle", tanf(Settings.FieldOfView / 2.0f));
+	ViewShader->UpdateUniformData("MipLevel", static_cast<float>(Settings.MipLevel));
+	ViewShader->UpdateUniformData("ShownChannels", Settings.ShownChannels);
+	ViewShader->UpdateUniformData("ShowBorders", Settings.bShowBorders ? 1.0f : 0.0f);
+	DrawPicture(ViewShader, Picture);
+	CubeTexture->UnBind();
+}
+
+void FEEditorCubeTextureRenderer::DrawPicture(FEShader* Shader, FEFramebuffer* Picture)
+{
 	GLint PreviousFramebuffer = 0;
 	GLint PreviousViewport[4];
 	FE_GL_ERROR(glGetIntegerv(GL_FRAMEBUFFER_BINDING, &PreviousFramebuffer));
@@ -45,24 +64,11 @@ void FEEditorCubeTextureRenderer::Render(FETexture* CubeTexture, const FECubeTex
 		State.second ? glEnable(State.first) : glDisable(State.first);
 	}
 
-	FETexture* Result = Picture->GetColorAttachment();
-	const glm::mat3 CameraDirections = GetCameraDirections(Settings.Yaw, Settings.Pitch);
-
 	Picture->Bind();
-	FE_GL_ERROR(glViewport(0, 0, Result->GetWidth(), Result->GetHeight()));
-	CubeTexture->Bind(0);
+	FE_GL_ERROR(glViewport(0, 0, Picture->GetColorAttachment()->GetWidth(), Picture->GetColorAttachment()->GetHeight()));
 
-	ViewShader->Start();
-	ViewShader->UpdateUniformData("ViewType", static_cast<float>(Settings.Type));
-	ViewShader->UpdateUniformData("RightDirection", CameraDirections[0]);
-	ViewShader->UpdateUniformData("UpDirection", CameraDirections[1]);
-	ViewShader->UpdateUniformData("FrontDirection", CameraDirections[2]);
-	ViewShader->UpdateUniformData("PictureSize", glm::vec2(Result->GetWidth(), Result->GetHeight()));
-	ViewShader->UpdateUniformData("TangentOfHalfAngle", tanf(Settings.FieldOfView / 2.0f));
-	ViewShader->UpdateUniformData("MipLevel", static_cast<float>(Settings.MipLevel));
-	ViewShader->UpdateUniformData("ShownChannels", Settings.ShownChannels);
-	ViewShader->UpdateUniformData("ShowBorders", Settings.bShowBorders ? 1.0f : 0.0f);
-	ViewShader->LoadUniformsDataToGPU();
+	Shader->Start();
+	Shader->LoadUniformsDataToGPU();
 
 	FEMesh* ScreenQuad = RESOURCE_MANAGER.GetMesh(FEEngineResourceIDs::PlaneMesh);
 	FE_GL_ERROR(glBindVertexArray(ScreenQuad->GetVaoID()));
@@ -71,8 +77,7 @@ void FEEditorCubeTextureRenderer::Render(FETexture* CubeTexture, const FECubeTex
 	FE_GL_ERROR(glDisableVertexAttribArray(0));
 	FE_GL_ERROR(glBindVertexArray(0));
 
-	ViewShader->Stop();
-	CubeTexture->UnBind();
+	Shader->Stop();
 	Picture->UnBind();
 
 	for (size_t i = 0; i < NeededStates.size(); i++)

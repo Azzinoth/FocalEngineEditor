@@ -1,4 +1,5 @@
 #include "InspectorWindow.h"
+#include "ShadowMapWindow.h"
 #include "../FEEditor.h"
 #include "../SubSystems/PluginSystem/FEEditorPluginManager.h"
 
@@ -499,6 +500,10 @@ void FEEditorInspectorWindow::DisplayLightProperties(FEEntity* LightEntity) cons
 				ShowToolTip("Intensity of variable shadow bias.");
 			}
 		}
+
+		if (ImGui::Button("Show shadow map", ImVec2(-FLT_MIN, 0.0f)))
+			ShadowMapWindowObject.Open(LightEntity);
+		ShowToolTip("Look at the shadow map of this light, and find where its pixels are in the scene.");
 
 		if (!LightComponent.IsCastShadows())
 			ImGui::EndDisabled();

@@ -1,5 +1,6 @@
 #include "FEEditorSceneWindow.h"
 #include "../../FEEditor.h"
+#include "../ShadowMapWindow.h"
 
 FEEditorSceneWindow::FEEditorSceneWindow(FEScene* Scene)
 {
@@ -212,6 +213,7 @@ void FEEditorSceneWindow::Render()
 		if (CameraResult != nullptr)
 		{
 			ImGui::Image(CameraResult->GetTextureID(), ImVec2(GetWindow()->ContentRegionRect.GetWidth(), GetWindow()->ContentRegionRect.GetHeight()), ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
+			ShadowMapWindowObject.RenderSceneOverlay(Scene, GetWindow()->ContentRegionRect);
 		}
 	}
 	else

@@ -1,5 +1,6 @@
 #include "FEEditorSceneWindowManager.h"
 #include "../../FEEditor.h"
+#include "../ShadowMapWindow.h"
 #include "../../SubSystems/ProjectManagement/FEProject.h"
 
 FEEditorSceneWindowManager::FEEditorSceneWindowManager()
@@ -221,7 +222,7 @@ void FEEditorSceneWindowManager::MouseButtonCallback(int Button, int Action, int
 		if (SELECTED.GetSelected(FocusedScene) != nullptr && SELECTED.GetSelected(FocusedScene)->HasComponent<FETerrainComponent>())
 			bEditingTerrain = TERRAIN_SYSTEM.GetBrushMode() != FE_TERRAIN_BRUSH_NONE;
 
-		if (!bEditingTerrain)
+		if (!bEditingTerrain && !ShadowMapWindowObject.IsPickingInScene(FocusedScene))
 		{
 			FESelectionData* CurrentSelectionData = SELECTED.GetSceneData(FocusedScene->GetID());
 			if (CurrentSelectionData != nullptr)
