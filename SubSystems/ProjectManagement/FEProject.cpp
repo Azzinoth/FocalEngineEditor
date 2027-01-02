@@ -13,6 +13,13 @@ FEProject::~FEProject()
 	RESOURCE_MANAGER.Clear();
 	VIRTUAL_FILE_SYSTEM.Clear();
 	SCENE_MANAGER.Clear();
+
+	for (const FEUUID& ModuleID : RESOURCE_MANAGER.GetNativeScriptModuleIDList())
+	{
+		const std::string Tag = RESOURCE_MANAGER.GetNativeScriptModule(ModuleID)->GetTag();
+		if (Tag != ENGINE_RESOURCE_TAG && Tag != EDITOR_RESOURCE_TAG)
+			NATIVE_SCRIPT_SYSTEM.DeleteNativeScriptModule(ModuleID);
+	}
 }
 
 std::string FEProject::GetName()
