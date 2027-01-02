@@ -578,10 +578,10 @@ static const char* GetSSAOQualityName(FECameraComponent& CameraComponent)
 	if (SampleCount == 4)
 		return "Low";
 
-	if (SampleCount == 16 && CameraComponent.GetSSAORadiusSmallDetails())
+	if (SampleCount == 16)
 		return "Medium";
 
-	if (SampleCount == 32 && CameraComponent.GetSSAORadiusSmallDetails())
+	if (SampleCount == 32)
 		return "High";
 
 	return "Custom";
@@ -594,7 +594,7 @@ void FEEditorInspectorWindow::DisplayCameraProperties(FEEntity* CameraEntity) co
 	if (EDITOR.GetFocusedScene() == nullptr)
 		return;
 
-	const float LabelWidth = ImGui::CalcTextSize("Details weight").x + 14.0f;
+	const float LabelWidth = ImGui::CalcTextSize("Shift strength").x + 14.0f;
 	const float FieldSpacing = 6.0f;
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 6.0f));
 
@@ -883,12 +883,8 @@ void FEEditorInspectorWindow::DisplayCameraProperties(FEEntity* CameraEntity) co
 					{
 						CameraComponent.SetSSAOResultBlurred(true);
 						CameraComponent.SetSSAOBias(0.013f);
-						CameraComponent.SetSSAORadius(10.0f);
-						CameraComponent.SetSSAORadiusSmallDetails(0.4f);
-						CameraComponent.SetSSAOSmallDetailsWeight(0.2f);
-
+						CameraComponent.SetSSAORadius(1.0f);
 						CameraComponent.SetSSAOSampleCount(SSAO_SampleCounts[i]);
-						CameraComponent.SetSSAOSmallDetailsEnabled(i != 0);
 					}
 
 					if (bIsSelected)
@@ -897,18 +893,17 @@ void FEEditorInspectorWindow::DisplayCameraProperties(FEEntity* CameraEntity) co
 				ImGui::EndCombo();
 			}
 
+			float SSAOStrength = CameraComponent.GetSSAOStrength();
+			if (RenderFloatRow("Strength", "##SSAO strength", SSAOStrength, 0.01f, 0.0f, 10.0f, LabelWidth, "%.2f"))
+				CameraComponent.SetSSAOStrength(SSAOStrength);
+
 			static bool bSSAO_DebugSettings = false;
 			RenderRowLabel("Custom values", LabelWidth);
 			ImGui::Checkbox("##SSAOCustomValues", &bSSAO_DebugSettings);
 			if (bSSAO_DebugSettings)
 			{
-				RenderRowLabel("Small details", LabelWidth);
-				bool TemporaryBool = CameraComponent.IsSSAOSmallDetailsEnabled();
-				if (ImGui::Checkbox("##SSAO small details", &TemporaryBool))
-					CameraComponent.SetSSAOSmallDetailsEnabled(TemporaryBool);
-
 				RenderRowLabel("Blurred", LabelWidth);
-				TemporaryBool = CameraComponent.IsSSAOResultBlurred();
+				bool TemporaryBool = CameraComponent.IsSSAOResultBlurred();
 				if (ImGui::Checkbox("##SSAO blurred", &TemporaryBool))
 					CameraComponent.SetSSAOResultBlurred(TemporaryBool);
 
@@ -923,16 +918,8 @@ void FEEditorInspectorWindow::DisplayCameraProperties(FEEntity* CameraEntity) co
 					CameraComponent.SetSSAOBias(TemporaryFloat);
 
 				TemporaryFloat = CameraComponent.GetSSAORadius();
-				if (RenderFloatRow("Radius", "##SSAO radius", TemporaryFloat, 0.1f, 0.0f, 0.0f, LabelWidth))
+				if (RenderFloatRow("Radius", "##SSAO radius", TemporaryFloat, 0.01f, 0.01f, 100.0f, LabelWidth, "%.2f m"))
 					CameraComponent.SetSSAORadius(TemporaryFloat);
-
-				TemporaryFloat = CameraComponent.GetSSAORadiusSmallDetails();
-				if (RenderFloatRow("Details radius", "##SSAO radius small details", TemporaryFloat, 0.1f, 0.0f, 0.0f, LabelWidth))
-					CameraComponent.SetSSAORadiusSmallDetails(TemporaryFloat);
-
-				TemporaryFloat = CameraComponent.GetSSAOSmallDetailsWeight();
-				if (RenderFloatRow("Details weight", "##SSAO small details weight", TemporaryFloat, 0.01f, 0.0f, 0.0f, LabelWidth))
-					CameraComponent.SetSSAOSmallDetailsWeight(TemporaryFloat);
 			}
 			ImGui::EndDisabled();
 		}
